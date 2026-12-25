@@ -75,8 +75,9 @@ Run these with the staff, on the real devices:
 - [ ] Cashier opens a cash shift, bills the table, takes a split card + cash
       payment with change. The bill prints; the table turns free.
 - [ ] A discount above the limit asks for a manager PIN.
-- [ ] A cancelled item after the KOT asks for a manager PIN and prints a
-      cancellation KOT.
+- [ ] Cancel one of a dish after the KOT, with a reason: the station prints a
+      cancellation slip and the KDS strikes it out. Cancel a whole order from
+      the counter: its table turns free.
 - [ ] A takeaway with a token shows on the token TV when ready.
 - [ ] A Swiggy order keyed in at the counter; its bill has no GST.
 - [ ] Refund one item: a credit note prints.

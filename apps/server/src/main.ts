@@ -23,7 +23,7 @@ import { desktopBridge } from './desktop-bridge';
 import { buildApp } from './http/app';
 import { checkAuditChain } from './jobs/audit-chain-check';
 import { scheduleDaily } from './jobs/daily';
-import { printKotsWhenFired } from './jobs/kot-printing';
+import { printKotCancellations, printKotsWhenFired } from './jobs/kot-printing';
 import { SetupCode } from './setup-code';
 import { WsGateway } from './ws/gateway';
 
@@ -96,6 +96,7 @@ async function main() {
   const app = await buildApp(container, { setupCode });
 
   const stopKotPrinting = printKotsWhenFired(container.cradle);
+  const stopKotCancellations = printKotCancellations(container.cradle);
   const auditCheck = scheduleDaily(
     '03:30',
     config.timeZone,
@@ -162,6 +163,7 @@ async function main() {
     clearTimeout(firstReports);
     auditCheck.stop();
     stopKotPrinting();
+    stopKotCancellations();
     clearInterval(addressWatch);
     gateway.close();
     await mdns?.stop();

@@ -6,15 +6,17 @@ import {
 } from '@restroos/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { restaurantServer } from '../testing/restaurant';
-import { caller, signInAs, trail } from '../testing/staff';
+import { caller, signInAs, takeAway, trail } from '../testing/staff';
 import { ADMIN, type TestServer } from '../testing/test-server';
 
 let s: TestServer | undefined;
 afterEach(async () => s?.close());
 
-async function setup() {
+async function setup({ managerPin = false } = {}) {
   const r = await restaurantServer();
   s = r.s;
+  // An owner who wants a manager's PIN for cancelling what the kitchen has.
+  if (managerPin) await takeAway(r.admin, 'CAPTAIN', 'orders.item_cancel', 'orders.cancel');
   const captain = await signInAs(r.s, r.admin, 'CAPTAIN', 'rahul');
   return { ...r, captain };
 }
@@ -164,8 +166,8 @@ describe('orders', () => {
     void ok;
   });
 
-  it('edits pending items, and needs a manager to cancel what the kitchen has', async () => {
-    const { captain, admin, tables, menu, openAt, ok, s } = await setup();
+  it('edits pending items, and asks a manager to cancel what the kitchen has if the role can’t', async () => {
+    const { captain, admin, tables, menu, openAt, ok, s } = await setup({ managerPin: true });
     const order = await openAt(captain, tables.t1.id);
     let current = await ok(
       captain('POST', `/orders/${order.id}/items`, {
@@ -246,8 +248,124 @@ describe('orders', () => {
     void admin;
   });
 
-  it('cancels an order: freely before anything is sent, with approval after', async () => {
-    const { captain, admin, tables, menu, openAt, ok } = await setup();
+  it('lets captain, cashier and manager change or cancel an order until it is billed', async () => {
+    const r = await setup();
+    const { captain, admin, tables, menu, openAt, ok } = r;
+    const cashier = await signInAs(r.s, admin, 'CASHIER', 'meera');
+    const manager = await signInAs(r.s, admin, 'MANAGER', 'moumita');
+    const order = await openAt(captain, tables.t1.id);
+    await captain('POST', `/orders/${order.id}/items`, {
+      items: [
+        { menuItemId: menu.naan.id, quantity: 4 },
+        {
+          menuItemId: menu.biryani.id,
+          variantId: menu.full.id,
+          quantity: 2,
+          addons: [{ addonId: menu.raita.id }],
+        },
+      ],
+    });
+    let now = FireKotsResponseSchema.parse(
+      (await captain('POST', `/orders/${order.id}/kots`)).json(),
+    ).order;
+    const live = (name: string) =>
+      now.items.find((i) => i.name === name && i.status !== 'CANCELLED')!;
+    const cancel = (call: typeof captain, itemId: string, body: object) =>
+      call('POST', `/orders/${order.id}/items/${itemId}/cancel`, body);
+
+    // The captain takes 1 of the 4 naan off. The KOT shows 3 to make and 1 struck out.
+    const naan = live('Butter Naan');
+    now = await ok(
+      cancel(captain, naan.id, {
+        version: naan.version,
+        reason: 'Guest changed mind',
+        quantity: 1,
+      }),
+      OrderSchema,
+    );
+    expect(
+      now.items.filter((i) => i.name === 'Butter Naan').map((i) => [i.quantity, i.status, i.kotId]),
+    ).toEqual([
+      [3, 'SENT', naan.kotId],
+      [1, 'CANCELLED', naan.kotId],
+    ]);
+    expect(now).toMatchObject({ subtotal: 3 * 6000 + 2 * 36000, itemCount: 5 });
+    const kot = (await admin('GET', '/kitchen/kots'))
+      .json()
+      .data.find((k: { id: string }) => k.id === naan.kotId);
+    expect(
+      kot.items.map((i: { quantity: number; status: string }) => [i.quantity, i.status]),
+    ).toEqual([
+      [3, 'SENT'],
+      [1, 'CANCELLED'],
+    ]);
+    // More than there is, or an old version of the line: refused.
+    const left = live('Butter Naan');
+    const tooMany = { version: left.version, reason: 'Guest changed mind', quantity: 4 };
+    expect((await cancel(captain, left.id, tooMany)).json().code).toBe('VALIDATION_FAILED');
+    expect(
+      (await cancel(captain, left.id, { ...tooMany, version: 1, quantity: 1 })).json().code,
+    ).toBe('VERSION_CONFLICT');
+
+    // Served already: the cashier can still take one off before the bill, add-ons and all.
+    const biryani = live('Chicken Biryani');
+    const biryaniKot = now.kots.find((k) => k.id === biryani.kotId)!;
+    await admin('POST', `/kitchen/kots/${biryaniKot.id}/status`, {
+      to: 'SERVED',
+      version: biryaniKot.version,
+    });
+    now = await r.order(cashier, order.id);
+    now = await ok(
+      cancel(cashier, biryani.id, {
+        version: live('Chicken Biryani').version,
+        reason: 'Sent back',
+        quantity: 1,
+        isWastage: true,
+      }),
+      OrderSchema,
+    );
+    expect(
+      now.items
+        .filter((i) => i.name === 'Chicken Biryani')
+        .map((i) => [i.quantity, i.status, i.lineTotal, i.addons.length]),
+    ).toEqual([
+      [1, 'SERVED', 36000, 1],
+      [1, 'CANCELLED', 36000, 1],
+    ]);
+    expect(trail(r.s, order.id).audit.filter((a) => a === 'order.item.void')).toHaveLength(2);
+
+    // Billed: the order can't change any more, for anyone.
+    const bill = (await cashier('POST', `/orders/${order.id}/invoice`, {})).json().invoices[0];
+    expect(bill.subtotal).toBe(3 * 6000 + 36000);
+    const billed = await r.order(cashier, order.id);
+    for (const call of [captain, cashier, manager, admin]) {
+      const refused = await call('POST', `/orders/${order.id}/cancel`, {
+        version: billed.version,
+        reason: 'Guests left',
+      });
+      expect([refused.statusCode, refused.json().code]).toEqual([409, 'ORDER_NOT_OPEN']);
+    }
+
+    // Each of them cancels a whole order the kitchen already has, without a PIN.
+    for (const call of [captain, cashier, manager]) {
+      const o = await openAt(captain, tables.t2.id);
+      await captain('POST', `/orders/${o.id}/items`, {
+        items: [{ menuItemId: menu.naan.id, quantity: 1 }],
+      });
+      await captain('POST', `/orders/${o.id}/kots`);
+      const done = await ok(
+        call('POST', `/orders/${o.id}/cancel`, {
+          version: (await r.order(captain, o.id)).version,
+          reason: 'Guests left',
+        }),
+        OrderSchema,
+      );
+      expect(done.status).toBe('CANCELLED');
+    }
+  });
+
+  it('cancels an order: freely before anything is sent, with approval after if the role can’t', async () => {
+    const { captain, admin, tables, menu, openAt, ok } = await setup({ managerPin: true });
     const empty = await openAt(captain, tables.t1.id);
     const cancelled = await ok(
       captain('POST', `/orders/${empty.id}/cancel`, {

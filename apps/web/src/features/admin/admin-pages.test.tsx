@@ -199,6 +199,32 @@ describe('Role editor', () => {
 });
 
 describe('Taxes page', () => {
+  it('says what the switch does to bills', async () => {
+    let group = {
+      id: '99999999-9999-4999-8999-999999999999',
+      name: 'GST 5%',
+      taxType: 'GST',
+      taxCategory: 'TAXABLE',
+      invoiceSeries: 'INV',
+      isInclusive: false,
+      components: [{ code: 'CGST', rateBp: 250, appliesTo: 'INTRA_STATE' }],
+      isActive: true,
+      version: 1,
+    };
+    hub({
+      'GET /tax-groups': () => json({ data: [group] }),
+      [`PATCH /tax-groups/${group.id}`]: ({ body }) => {
+        group = { ...group, ...(body as object), version: 2 };
+        return json(group);
+      },
+    });
+    renderApp('/admin/taxes');
+    expect(await screen.findByText('Charged on bills.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: /^Active/ }));
+    expect(await screen.findByText(/^Not charged: new bills add no tax/)).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: /^Inactive/ })).not.toBeChecked();
+  });
+
   it('creates a GST group from one rate', async () => {
     const fetchMock = hub({
       'GET /tax-groups': () => json({ data: [] }),

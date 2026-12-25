@@ -24,6 +24,7 @@ import {
   envelope,
   KOT_1,
   LINE_1,
+  LINE_3,
   makeKot,
   makeKotSummary,
   makeLine,
@@ -298,6 +299,55 @@ describe('Order pad', () => {
     expect(headerOf(attempts[0]!, 'idempotency-key')).not.toBe(
       headerOf(attempts[1]!, 'idempotency-key'),
     );
+  });
+
+  it('cancels one of a served dish, and keeps the rest on the order', async () => {
+    order = makeOrder({
+      items: [makeLine({ quantity: 4, status: 'SERVED', kotId: KOT_1, version: 4 })],
+      kots: [makeKotSummary({ status: 'SERVED' })],
+    });
+    const fetchMock = hub({
+      [`POST /orders/${ORDER_ID}/items/${LINE_1}/cancel`]: ({ body }) => {
+        const { quantity, reason } = body as { quantity: number; reason: string };
+        order = makeOrder({
+          items: [
+            makeLine({ quantity: 4 - quantity, status: 'SERVED', kotId: KOT_1, version: 5 }),
+            makeLine({
+              id: LINE_3,
+              quantity,
+              status: 'CANCELLED',
+              kotId: KOT_1,
+              cancelReason: reason,
+            }),
+          ],
+          kots: [makeKotSummary({ status: 'SERVED' })],
+          version: 2,
+        });
+        return json(order);
+      },
+    });
+    renderApp(`/captain/orders/${ORDER_ID}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel Butter Naan' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Cancel Butter Naan ×4?' });
+    expect(within(dialog).getByText('None stay on the order.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Cancel one more' })).toBeDisabled();
+    for (let i = 0; i < 3; i++)
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel one less' }));
+    expect(dialog).toHaveAccessibleName('Cancel Butter Naan ×1?');
+    expect(within(dialog).getByText('3 stay on the order.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Cancel one less' })).toBeDisabled();
+    // It was made and served, so it counts as wastage unless the captain says otherwise.
+    expect(within(dialog).getByRole('checkbox', { name: /Food was already made/ })).toBeChecked();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Wrong item entered' }));
+    await expectNoAxeViolations();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel item' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(
+      bodyOf(callsTo(fetchMock, 'POST', `/orders/${ORDER_ID}/items/${LINE_1}/cancel`)[0]!),
+    ).toEqual({ version: 4, reason: 'Wrong item entered', isWastage: true, quantity: 1 });
+    expect(within(panel()).getByText('×3')).toBeInTheDocument();
+    expect(within(panel()).getByText('Cancelled: Wrong item entered')).toBeInTheDocument();
   });
 
   it('puts the guest’s phone on the order, so they can rate it', async () => {

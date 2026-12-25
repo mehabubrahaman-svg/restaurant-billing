@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { computeBill, type BillInput, type BillLineInput, type TaxGroupSpec } from './tax-engine';
+import {
+  addsTax,
+  computeBill,
+  type BillInput,
+  type BillLineInput,
+  type TaxGroupSpec,
+} from './tax-engine';
 
 const gst = (rateBp: number, isInclusive = false): TaxGroupSpec => ({
   id: `gst${rateBp}${isInclusive ? 'i' : ''}`,
@@ -218,5 +224,17 @@ describe('computeBill', () => {
     });
     expect(bill!.lines.map((l) => l.discount)).toEqual([34, 33, 33]);
     expect(bill!.discountTotal).toBe(100);
+  });
+});
+
+describe('addsTax', () => {
+  it('says whether the bill adds tax on top of a price', () => {
+    const on = { ...gst(500), isActive: true };
+    expect(addsTax(on)).toBe(true);
+    expect(addsTax(null)).toBe(false);
+    expect(addsTax({ ...on, isActive: false })).toBe(false);
+    expect(addsTax({ ...on, isInclusive: true })).toBe(false);
+    expect(addsTax({ ...on, taxType: 'NONE', components: [] })).toBe(false);
+    expect(addsTax({ ...gst(0), isActive: true })).toBe(false);
   });
 });

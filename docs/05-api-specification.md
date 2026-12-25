@@ -58,6 +58,8 @@ Security behaviour:
 ### Settings [`settings.manage`]
 `GET/PATCH /settings` · `GET/POST/PATCH /tax-groups` · `GET/POST/PATCH /charge-rules` · `GET/POST/PATCH /printers` · `POST /printers/{id}/test` · `GET/POST/PATCH /sales-channels`
 
+A tax group with `isActive: false` is not charged: bills and previews from then on carry no tax for its dishes and charges (also when it is the default group), and a bill with no tax lines prints as BILL instead of TAX INVOICE. Bills already made keep theirs.
+
 ### Devices & discovery
 Implemented in Sprint 3. Contracts: `packages/contracts/src/http/devices.ts`.
 
@@ -124,8 +126,8 @@ Implemented in Sprint 4; aggregator entry in Sprint 5. Contracts: `packages/cont
 | POST | `/orders/{id}/items` | `orders.create` | `{items:[{menuItemId, variantId?, quantity, addons:[{addonId, quantity}], specialNote?, course?}]}`. Items are PENDING until fired. A size is required when the item has variants; add-ons must belong to the item's groups and respect min/max; 86'd or retired items → `409 ITEM_UNAVAILABLE` |
 | PATCH | `/orders/{id}/items/{itemId}` | `orders.update` | `{version, quantity?, specialNote?, course?}`, only while PENDING (`409 ITEM_ALREADY_SENT`) |
 | POST | `/orders/{id}/kots` | `orders.fire_kot` | Fires every PENDING item, one KOT per kitchen station (`409 NOTHING_TO_FIRE`). Target time = fired + the slowest item's prep time (15 min default). Send an `Idempotency-Key` |
-| POST | `/orders/{id}/items/{itemId}/cancel` | `orders.update`; `orders.item_cancel` or a manager's approval once the kitchen has it | `{version, reason?, isWastage}`. A PENDING item is just removed. A sent item needs a reason; without the permission → `403 APPROVAL_REQUIRED` (`permission: orders.item_cancel`), retry with `X-Approver-Token`. The item is struck through on its KOT; a KOT left empty is cancelled |
-| POST | `/orders/{id}/cancel` | `orders.update`; `orders.cancel` or approval once anything was sent | `{version, reason}`. Cancels open KOTs and frees the table |
+| POST | `/orders/{id}/items/{itemId}/cancel` | `orders.update`; `orders.item_cancel` or a manager's approval once the kitchen has it | `{version, reason?, isWastage, quantity?}`, until the order is billed (`409 ORDER_NOT_OPEN`). A PENDING item is just removed. A sent or served item needs a reason; without the permission → `403 APPROVAL_REQUIRED` (`permission: orders.item_cancel`), retry with `X-Approver-Token`. `quantity` cancels only some of a sent item: the rest stays, and the cancelled part becomes a CANCELLED item of its own on the same KOT. The item is struck through on its KOT; a KOT left empty is cancelled. The station's printer gets a cancellation slip. Its ingredients go back into stock, or are booked as wastage with `isWastage` |
+| POST | `/orders/{id}/cancel` | `orders.update`; `orders.cancel` or approval once anything was sent | `{version, reason, isWastage}`, until the order is billed (`409 ORDER_NOT_OPEN`). Cancels every item (stock comes back, or is wastage) and open KOTs, prints a cancellation slip per KOT, and frees the table. Admin, Manager, Cashier and Captain hold `orders.item_cancel` and `orders.cancel` by default |
 | POST | `/tables/{id}/transfer` | `orders.transfer_table` | `{targetTableId, mode: MOVE\|MERGE}`. MOVE needs a free target; MERGE moves every item and KOT into the target table's open order (covers add up) and closes this one as merged |
 
 Idempotency-Key works on POST and PATCH. Refusals the client fixes by retrying the same request (401, 403, 429) are not stored, so an approval retry can reuse the key.

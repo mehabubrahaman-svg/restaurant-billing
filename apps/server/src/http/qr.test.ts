@@ -25,6 +25,21 @@ async function qrTable() {
 }
 
 describe('QR self-ordering', () => {
+  it('says tax comes on top only while the bill adds it', async () => {
+    const { admin, token, phone } = await qrTable();
+    const included = async () =>
+      QrMenuSchema.parse((await phone('GET', `/public/qr/${token}/menu`)).json()).items.map(
+        (i) => i.taxIncluded,
+      );
+    // These dishes have no tax group of their own: the default (GST 5%) is added on the bill.
+    expect(await included()).toEqual([false, false]);
+    const gst = (await admin('GET', '/tax-groups'))
+      .json()
+      .data.find((g: { name: string }) => g.name === 'GST 5%');
+    await admin('PATCH', `/tax-groups/${gst.id}`, { version: gst.version, isActive: false });
+    expect(await included()).toEqual([true, true]);
+  });
+
   it('shows the menu, takes a guest’s order, and puts it on the table once a captain accepts', async () => {
     const { admin, menu, tables, token, phone } = await qrTable();
     const captain = await signInAs(s!, admin, 'CAPTAIN', 'rahul');

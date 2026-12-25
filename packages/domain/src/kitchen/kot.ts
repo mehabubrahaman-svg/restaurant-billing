@@ -68,13 +68,13 @@ export class Kot extends AggregateRoot {
       KotState,
       'branchId' | 'orderId' | 'kitchenStationId' | 'kotNo' | 'businessDate' | 'createdBy'
     > & {
-      lineIds: readonly string[];
+      lines: readonly { readonly id: string; readonly quantity: number }[];
       /** Longest prep time among the items, if any has one. */
       prepTimeSec: number | null;
     },
     at: Date,
   ): Kot {
-    if (input.lineIds.length === 0)
+    if (input.lines.length === 0)
       throw new DomainError('NOTHING_TO_FIRE', 'a KOT needs at least one item');
     const kot = new Kot(id, 0, {
       branchId: input.branchId,
@@ -92,7 +92,7 @@ export class Kot extends AggregateRoot {
       readyAt: null,
       servedAt: null,
       targetReadyAt: new Date(at.getTime() + (input.prepTimeSec ?? DEFAULT_PREP_SEC) * 1000),
-      lines: input.lineIds.map((lineId) => ({ id: lineId, status: 'SENT', readyAt: null })),
+      lines: input.lines.map(({ id: lineId }) => ({ id: lineId, status: 'SENT', readyAt: null })),
     });
     kot.raise(
       'KotFired',
@@ -100,7 +100,9 @@ export class Kot extends AggregateRoot {
         orderId: input.orderId,
         kotNo: input.kotNo,
         kitchenStationId: input.kitchenStationId,
-        itemIds: input.lineIds,
+        itemIds: input.lines.map((l) => l.id),
+        // As fired: a line can shrink later, when some of it is cancelled.
+        quantities: input.lines.map((l) => l.quantity),
       },
       at,
     );
@@ -178,6 +180,13 @@ export class Kot extends AggregateRoot {
     line.status = 'CANCELLED';
     this.raise('KotItemCancelled', { itemId: lineId, orderId: this.s.orderId }, at);
     if (this.liveLines().length === 0) this.cancel(at);
+  }
+
+  /** The order cancelled some of an item: the rest stays, the cancelled part shows struck out. */
+  cancelPart(lineId: string, cancelledLineId: string, at: Date): void {
+    const line = this.lineOf(lineId);
+    this.s.lines.push({ id: cancelledLineId, status: 'CANCELLED', readyAt: line.readyAt });
+    this.raise('KotItemCancelled', { itemId: cancelledLineId, orderId: this.s.orderId }, at);
   }
 
   cancel(at: Date): void {

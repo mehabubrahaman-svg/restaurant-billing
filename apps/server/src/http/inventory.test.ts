@@ -361,6 +361,55 @@ describe('inventory', () => {
     ]);
   });
 
+  it('moves only the cancelled share of a dish, and settles the stock of a cancelled order', async () => {
+    const r = await storeRoom();
+    const { admin, items, menu, tables, stock, movements } = r;
+    const a = await fire(r, admin, tables.t1.id, [{ menuItemId: menu.naan.id, quantity: 4 }]);
+    const naan = a.items[0]!;
+    const cancel = (version: number, body: object) =>
+      r.ok(
+        admin('POST', `/orders/${a.id}/items/${naan.id}/cancel`, { version, ...body }),
+        OrderSchema,
+      );
+    // 1 of 4 not made: 100 g of flour comes back. Then 1 of the 3 left burnt: gone, as wastage.
+    await cancel(naan.version, { reason: 'Guest changed mind', quantity: 1 });
+    expect((await stock(items.flour)).qtyMilli).toBe(10 * KG - 300 * G);
+    await cancel(naan.version + 1, { reason: 'Burnt', quantity: 1, isWastage: true });
+    expect((await stock(items.flour)).qtyMilli).toBe(10 * KG - 300 * G);
+    expect((await movements(items.flour)).map((m) => [m.type, m.qtyMilli])).toEqual([
+      ['WASTAGE', -100 * G],
+      ['SALE_REVERSAL', 100 * G],
+      ['SALE_REVERSAL', 100 * G],
+      ['SALE_CONSUMPTION', -400 * G],
+      ['OPENING', 10 * KG],
+    ]);
+
+    // The whole order goes, nothing made: the last 2 come back, the burnt one stays gone.
+    const open = await r.order(admin, a.id);
+    await r.ok(
+      admin('POST', `/orders/${a.id}/cancel`, { version: open.version, reason: 'Guests left' }),
+      OrderSchema,
+    );
+    expect((await stock(items.flour)).qtyMilli).toBe(10 * KG - 100 * G);
+
+    // Cancelled when the food was already made: all of it is wastage.
+    const b = await fire(r, admin, tables.t2.id, [{ menuItemId: menu.naan.id, quantity: 2 }]);
+    await r.ok(
+      admin('POST', `/orders/${b.id}/cancel`, {
+        version: b.version,
+        reason: 'Guests left',
+        isWastage: true,
+      }),
+      OrderSchema,
+    );
+    expect((await stock(items.flour)).qtyMilli).toBe(10 * KG - 300 * G);
+    expect((await movements(items.flour))[0]).toMatchObject({
+      type: 'WASTAGE',
+      qtyMilli: -200 * G,
+      reason: 'Guests left',
+    });
+  });
+
   it('counts stock, books the differences and reports consumption against recipes', async () => {
     const r = await storeRoom();
     const { admin, items, menu, tables, ok } = r;

@@ -223,9 +223,7 @@ export function OrderPanel({
                   item={item}
                   names={names(item)}
                   onCancel={
-                    editable && item.status !== 'CANCELLED' && item.status !== 'SERVED'
-                      ? () => setCancelFor(item)
-                      : null
+                    editable && item.status !== 'CANCELLED' ? () => setCancelFor(item) : null
                   }
                 />
               ))}

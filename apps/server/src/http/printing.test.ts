@@ -1,7 +1,7 @@
 import { BillResponseSchema, PrintDocumentSchema, PrintOutcomeSchema } from '@restroos/contracts';
 import { createServer, type Server } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { printKotsWhenFired } from '../jobs/kot-printing';
+import { printKotCancellations, printKotsWhenFired } from '../jobs/kot-printing';
 import { restaurantServer } from '../testing/restaurant';
 import { signInAs, type Call } from '../testing/staff';
 import { ADMIN, type TestServer } from '../testing/test-server';
@@ -139,6 +139,70 @@ describe('printing', () => {
     const reprint = await captain('POST', `/kitchen/kots/${kots[0].id}/reprint`, {});
     expect(reprint.json().data).toHaveLength(1);
     expect((await kitchen.waitForJobs(2))[1]).toContain('DUPLICATE');
+  });
+
+  it('prints a cancellation slip where the item was being made, and none for what was served', async () => {
+    const { admin, captain, menu, tables, openAt, order: get, addPrinter, s } = await setup();
+    printKotCancellations(s.container.cradle);
+    const kitchen = await fakePrinter();
+    await addPrinter(admin, {
+      name: 'Tandoor',
+      connection: 'NETWORK',
+      address: kitchen.address,
+      purpose: 'KOT',
+      stationId: menu.tandoor.id,
+    });
+    const order = await openAt(captain, tables.t1.id);
+    await captain('POST', `/orders/${order.id}/items`, {
+      items: [
+        { menuItemId: menu.naan.id, quantity: 4 },
+        { menuItemId: menu.naan.id, quantity: 2, specialNote: 'No butter' },
+      ],
+    });
+    await captain('POST', `/orders/${order.id}/kots`);
+    const [naan] = (await get(captain, order.id)).items;
+    await captain('POST', `/orders/${order.id}/items/${naan!.id}/cancel`, {
+      version: naan!.version,
+      reason: 'Guest changed mind',
+      quantity: 1,
+    });
+    const [part] = await kitchen.waitForJobs(1);
+    expect(part).toContain('*** CANCELLED ***');
+    expect(part).toContain('DO NOT MAKE:');
+    expect(part).toContain('KOT 1');
+    expect(part).toContain('XX 1 x Butter Naan');
+    expect(part).toContain('(Guest changed mind)');
+    // Only what was cancelled, not the rest of the ticket.
+    expect(part).not.toContain('3 x');
+    expect(part).not.toContain('NO BUTTER');
+
+    // The whole order: one slip with everything the kitchen still had.
+    await captain('POST', `/orders/${order.id}/cancel`, {
+      version: (await get(captain, order.id)).version,
+      reason: 'Guests left',
+    });
+    const [, whole] = await kitchen.waitForJobs(2);
+    expect(whole).toContain('XX 3 x Butter Naan');
+    expect(whole).toContain('XX 2 x Butter Naan');
+
+    // Served: nothing left to stop.
+    const eaten = await openAt(captain, tables.t2.id);
+    await captain('POST', `/orders/${eaten.id}/items`, {
+      items: [{ menuItemId: menu.naan.id, quantity: 1 }],
+    });
+    await captain('POST', `/orders/${eaten.id}/kots`);
+    const [kot] = (await get(captain, eaten.id)).kots;
+    await admin('POST', `/kitchen/kots/${kot!.id}/status`, {
+      to: 'SERVED',
+      version: kot!.version,
+    });
+    const done = await captain('POST', `/orders/${eaten.id}/cancel`, {
+      version: (await get(captain, eaten.id)).version,
+      reason: 'Guests left',
+    });
+    expect(done.statusCode).toBe(200);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(kitchen.jobs).toHaveLength(2);
   });
 
   it('reports a printer that is off, and a missing printer', async () => {

@@ -26,7 +26,7 @@ export const QrMenuSchema = z.object({
       descriptionTranslations: TranslationsSchema,
       foodType: FoodTypeSchema,
       price: PaiseSchema,
-      /** The price includes tax; otherwise tax is added on the bill. */
+      /** What the guest pays: tax is inside the price, or none is charged. Otherwise the bill adds tax. */
       taxIncluded: z.boolean(),
       /** The dish photo: GET /media/{imageId}/thumb. */
       imageId: z

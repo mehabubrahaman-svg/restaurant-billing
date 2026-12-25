@@ -15,7 +15,7 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { api } from '../../../api/endpoints';
 import { QueryState } from '../../../features/admin/query-state';
 import { usePermission } from '../../../features/auth/permissions';
@@ -40,6 +40,9 @@ import { CancelOrderDialog } from './order-dialogs';
 import { OrderPanel } from './order-panel';
 
 const EMPTY: readonly never[] = [];
+
+/** Link state of a pad opened from the billing counter: Back and Cancel return there. */
+export const FROM_COUNTER = { from: 'counter' } as const;
 
 /** /captain/orders/:orderId: the order pad (wireframes §5). */
 export function OrderPadPage() {
@@ -162,6 +165,8 @@ function PadHeader({ order, editable }: { order: Order; editable: boolean }) {
   const { t } = useTranslation();
   const format = useFormat();
   const navigate = useNavigate();
+  const { state } = useLocation() as { state: Partial<typeof FROM_COUNTER> | null };
+  const fromCounter = state?.from === 'counter';
   const queryClient = useQueryClient();
   const errorMessage = useErrorMessage();
   const now = useNow(30_000);
@@ -186,8 +191,13 @@ function PadHeader({ order, editable }: { order: Order; editable: boolean }) {
 
   return (
     <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <Button asChild variant="ghost" size="icon" aria-label={t('order.backToFloor')}>
-        <Link to="/captain">
+      <Button
+        asChild
+        variant="ghost"
+        size="icon"
+        aria-label={fromCounter ? t('order.backToCounter') : t('order.backToFloor')}
+      >
+        <Link to={fromCounter ? `/pos?order=${order.id}` : '/captain'}>
           <ArrowLeft aria-hidden="true" />
         </Link>
       </Button>
@@ -287,7 +297,7 @@ function PadHeader({ order, editable }: { order: Order; editable: boolean }) {
             onClose={() => setDialog(null)}
             onDone={(resultId) => {
               setDialog(null);
-              if (resultId !== order.id) void navigate(`/captain/orders/${resultId}`);
+              if (resultId !== order.id) void navigate(`/captain/orders/${resultId}`, { state });
               else void queryClient.invalidateQueries({ queryKey: ORDER_KEYS.detail(order.id) });
             }}
           />
@@ -298,7 +308,7 @@ function PadHeader({ order, editable }: { order: Order; editable: boolean }) {
           onClose={() => setDialog(null)}
           onCancelled={() => {
             toast(t('order.cancel.orderDone', { orderNo: order.orderNo }));
-            void navigate('/captain');
+            void navigate(fromCounter ? '/pos' : '/captain');
           }}
         />
       )}

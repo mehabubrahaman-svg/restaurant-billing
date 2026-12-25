@@ -787,6 +787,7 @@
       "splitHint": "शराब का बिल अलग बनता है और उस पर राज्य VAT लगता है; खाने-पीने पर GST।",
       "generate": "बिल बनाएँ",
       "noItems": "इस ऑर्डर में बिल के लिए कोई आइटम नहीं है।",
+      "changeItems": "आइटम बदलें",
       "billed": "{count, plural, one {बिल {numbers} बन गया।} other {बिल {numbers} बन गए।}}"
     },
     "orderStatus": {
@@ -1715,6 +1716,8 @@
     "inclusiveBadge": "टैक्स सहित",
     "gstRate": "GST रेट (%)",
     "gstRateHint": "कुल GST, जैसे 5। CGST और SGST आधा-आधा; IGST पूरा रेट।",
+    "activeHint": "बिल में लगता है।",
+    "inactiveHint": "नहीं लगता: नए बिल में इस ग्रुप का टैक्स नहीं जुड़ेगा। बन चुके बिल वैसे ही रहेंगे।",
     "gstPreview": "राज्य के अंदर: CGST {half}% + SGST {half}%। दूसरे राज्य: IGST {full}%।",
     "advanced": "एडवांस्ड: हर हिस्सा अलग से बदलें",
     "components": "हिस्से",
@@ -2477,6 +2480,7 @@
     "titleTable": "{label} · ऑर्डर #{orderNo}",
     "titleToken": "{type} · टोकन {token, number} · #{orderNo}",
     "backToFloor": "फ़्लोर पर वापस",
+    "backToCounter": "बिलिंग पर वापस",
     "closed": {
       "OPEN": "यह ऑर्डर खुला है।",
       "PENDING_APPROVAL": "यह QR ऑर्डर कैप्टन की पुष्टि का इंतज़ार कर रहा है।",
@@ -2566,7 +2570,11 @@
     "cancel": {
       "itemAction": "{name} रद्द करें",
       "itemTitle": "{name} ×{quantity, number} रद्द करें?",
-      "itemHint": "यह किचन जा चुका है। मैनेजर की मंज़ूरी लग सकती है।",
+      "itemHint": "यह किचन जा चुका है। किचन को बता दिया जाएगा।",
+      "howMany": "कितने रद्द करने हैं",
+      "staying": "{count, plural, =0 {ऑर्डर पर कुछ नहीं बचेगा।} one {ऑर्डर पर # रहेगा।} other {ऑर्डर पर # रहेंगे।}}",
+      "fewer": "एक कम रद्द करें",
+      "more": "एक और रद्द करें",
       "itemConfirm": "आइटम रद्द करें",
       "keep": "आइटम रखें",
       "reason": "कारण",
@@ -2578,11 +2586,11 @@
         "kitchenOut": "किचन में ख़त्म"
       },
       "wastage": "खाना बन चुका था (बर्बादी)",
-      "wastageHint": "स्टॉक रिपोर्ट में बर्बादी गिना जाता है।",
+      "wastageHint": "इसका सामान बर्बादी में गिना जाएगा। टिक न करने पर वह स्टॉक में लौट जाता है।",
       "orderAction": "ऑर्डर रद्द करें",
       "orderTitle": "ऑर्डर #{orderNo} रद्द करें?",
       "orderHint": "अभी कुछ भी किचन नहीं गया है। टेबल खाली हो जाएगी।",
-      "orderSentHint": "कुछ डिश किचन जा चुकी हैं। मैनेजर की मंज़ूरी लग सकती है।",
+      "orderSentHint": "कुछ डिश किचन जा चुकी हैं। किचन को बता दिया जाएगा।",
       "orderConfirm": "ऑर्डर रद्द करें",
       "keepOrder": "ऑर्डर रखें",
       "orderReasons": {

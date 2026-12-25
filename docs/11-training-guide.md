@@ -37,8 +37,12 @@ review by native speakers at the pilot; note anything that reads oddly.
    kitchen screen. Add more later and send again: only the new items go.
 4. A dish turns **ready** (✓) when the kitchen bumps it; you get an alert.
    Mark it **served** when it's on the table.
-5. **Cancel an item** before sending: just remove it. After sending, you
-   need a reason and a manager PIN; the kitchen gets a cancellation slip.
+5. **Cancel an item** before sending: just remove it. After sending, tap ⊘
+   beside it, say how many of it to cancel and why, and tick **Food was
+   already made** if it is thrown away. The kitchen screen strikes it out
+   and the station's printer gets a cancellation slip. **Cancel order** (⊘ at
+   the top) cancels all of it and frees the table. Both work until the bill
+   is made; after that, the cashier cancels the bill first.
 6. **Move / merge**: from the table's menu, move the order to another table
    or merge two tables' orders.
 7. **Guest's phone**: if the guest gives you their mobile number, tap
@@ -108,6 +112,11 @@ then mark the biryani ready.
 3. **Bill options**: discount (with a reason; above the limit needs a
    manager), coupon code, complimentary, remove the service charge if the
    guest objects, and the customer's mobile number for the visit history.
+   - **Change items** opens the order: add dishes, or cancel one (or some
+     of it) with ⊘. Back returns to the bill. New dishes must be sent to the
+     kitchen before billing.
+   - **Cancel order** cancels all of it, with a reason. Both are there only
+     until the bill is made.
 4. **Generate the bill** (F9). It prints; reprints say DUPLICATE.
 5. **Payment pad**: cash (enter what the guest handed over; the change is
    shown), card or UPI: charge on the standalone terminal first, then type

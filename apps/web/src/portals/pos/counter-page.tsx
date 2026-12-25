@@ -3,6 +3,7 @@ import { Money } from '@restroos/domain';
 import {
   Alert,
   BadgePercent,
+  Ban,
   Badge,
   BookUser,
   Button,
@@ -10,16 +11,18 @@ import {
   cn,
   CreditCard,
   Gift,
+  Pencil,
   Receipt,
   Spinner,
   Ticket,
+  TYPO,
   X,
   type LucideIcon,
 } from '@restroos/ui';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { isApiError, newIdempotencyKey } from '../../api/client';
 import { api } from '../../api/endpoints';
 import { QueryState } from '../../features/admin/query-state';
@@ -42,6 +45,8 @@ import { setOrder, useOrder } from '../../features/orders/order-queries';
 import { toast } from '../../features/toast/toast-store';
 import { useFormat } from '../../i18n/use-format';
 import { useErrorMessage } from '../../lib/errors';
+import { CancelOrderDialog } from '../captain/order-pad/order-dialogs';
+import { FROM_COUNTER } from '../captain/order-pad/order-pad-page';
 import { BillBreakdown, useRate } from './bill-breakdown';
 import { ComplimentaryDialog, CouponDialog, CustomerDialog, DiscountDialog } from './bill-dialogs';
 import { CancelBillDialog } from './cancel-bill-dialog';
@@ -105,7 +110,7 @@ function Workspace({ orderId, onDone }: { orderId: string; onDone: () => void })
   return <OrderWorkspace order={order.data} onDone={onDone} />;
 }
 
-type DialogKind = 'discount' | 'coupon' | 'comp' | 'customer' | 'cancel';
+type DialogKind = 'discount' | 'coupon' | 'comp' | 'customer' | 'cancel' | 'cancelOrder';
 
 function OrderWorkspace({ order, onDone }: { order: Order; onDone: () => void }) {
   const { t } = useTranslation();
@@ -167,6 +172,7 @@ function OrderWorkspace({ order, onDone }: { order: Order; onDone: () => void })
             canGenerate={order.itemCount > 0}
           />
         )}
+        {isOpen && <ChangeOrder order={order} onCancel={() => setDialog('cancelOrder')} />}
         {!isOpen && invoices.isPending && <Spinner label={t('common.loading')} />}
         {unpaid.length > 0 && (
           <>
@@ -197,6 +203,16 @@ function OrderWorkspace({ order, onDone }: { order: Order; onDone: () => void })
             setDialog(null);
             toast(t('pos.cancelBill.done'));
             void queryClient.invalidateQueries({ queryKey: BILLING_KEYS.orderInvoices(order.id) });
+          }}
+        />
+      )}
+      {dialog === 'cancelOrder' && (
+        <CancelOrderDialog
+          order={order}
+          onClose={() => setDialog(null)}
+          onCancelled={() => {
+            toast(t('order.cancel.orderDone', { orderNo: order.orderNo }));
+            onDone();
           }}
         />
       )}
@@ -583,6 +599,31 @@ function BillOptionsPanel({
       {order.itemCount === 0 && (
         <p className="text-sm text-muted-foreground">{t('pos.counter.noItems')}</p>
       )}
+    </div>
+  );
+}
+
+/** Until it is billed the order can still change: its dishes on the order pad, or cancelled whole. */
+function ChangeOrder({ order, onCancel }: { order: Order; onCancel: () => void }) {
+  const { t } = useTranslation();
+  const canChange = usePermission('orders.update');
+  const canOpenPad = usePermission('tables.view');
+  if (!canChange) return null;
+  const half = cn('flex-1 px-2', TYPO.labelMedium);
+  return (
+    <div className="flex flex-wrap gap-2 border-t pt-3">
+      {canOpenPad && (
+        <Button asChild variant="outline" className={half}>
+          <Link to={`/captain/orders/${order.id}`} state={FROM_COUNTER}>
+            <Pencil aria-hidden="true" />
+            {t('pos.counter.changeItems')}
+          </Link>
+        </Button>
+      )}
+      <Button variant="outline" className={half} onClick={onCancel}>
+        <Ban aria-hidden="true" />
+        {t('order.cancel.orderAction')}
+      </Button>
     </div>
   );
 }

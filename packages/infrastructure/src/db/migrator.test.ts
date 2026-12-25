@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -50,6 +50,43 @@ describe('migrate', () => {
     const applied = migrate(db, { migrationsDir: migrations, beforeMigrate });
     expect(applied.map((m) => m.name)).toEqual(['add_probe']);
     expect(beforeMigrate).toHaveBeenCalledOnce();
+  });
+
+  it('0023 lets the captains, cashiers and managers of an existing restaurant cancel orders', () => {
+    const { db, migrations } = scratch();
+    const later = readdirSync(migrations).filter((f) => f >= '0023');
+    const held = later.map((f) => [f, readFileSync(join(migrations, f))] as const);
+    for (const f of later) rmSync(join(migrations, f));
+    migrate(db, { migrationsDir: migrations });
+    db.exec(
+      `INSERT INTO organizations (id, name, created_at, updated_at) VALUES ('o', 'Old Cafe', 't', 't')`,
+    );
+    const role = db.prepare(
+      `INSERT INTO roles (id, organization_id, code, name, created_at, updated_at) VALUES (?, 'o', ?, ?, 't', 't')`,
+    );
+    for (const code of ['MANAGER', 'CASHIER', 'CAPTAIN', 'KITCHEN']) role.run(code, code, code);
+    // The manager has one of them already.
+    db.exec(
+      `INSERT INTO role_permissions (role_id, permission_id, granted_at) VALUES ('MANAGER', 'perm-016', 't')`,
+    );
+
+    for (const [f, sql] of held) writeFileSync(join(migrations, f), sql);
+    migrate(db, { migrationsDir: migrations });
+    const granted = db
+      .prepare(
+        `SELECT rp.role_id || ' ' || p.code FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
+          WHERE p.code IN ('orders.cancel', 'orders.item_cancel') ORDER BY 1`,
+      )
+      .pluck()
+      .all();
+    expect(granted).toEqual([
+      'CAPTAIN orders.cancel',
+      'CAPTAIN orders.item_cancel',
+      'CASHIER orders.cancel',
+      'CASHIER orders.item_cancel',
+      'MANAGER orders.cancel',
+      'MANAGER orders.item_cancel',
+    ]);
   });
 
   it('stops if an applied migration was edited', () => {

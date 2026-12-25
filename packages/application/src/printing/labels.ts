@@ -5,6 +5,7 @@
  */
 export const LABELS = {
   taxInvoice: { en: 'TAX INVOICE', hi: 'कर बीजक', bn: 'কর চালান' },
+  bill: { en: 'BILL', hi: 'बिल', bn: 'বিল' },
   creditNote: { en: 'CREDIT NOTE', hi: 'क्रेडिट नोट', bn: 'ক্রেডিট নোট' },
   duplicate: { en: 'DUPLICATE', hi: 'प्रतिलिपि', bn: 'প্রতিলিপি' },
   cancelled: { en: 'CANCELLED', hi: 'रद्द', bn: 'বাতিল' },
@@ -26,6 +27,7 @@ export const LABELS = {
   refunded: { en: 'Refunded', hi: 'वापस किया', bn: 'ফেরত দেওয়া' },
   thanks: { en: 'Thank you! Visit again.', hi: 'धन्यवाद! फिर आइए।', bn: 'ধন্যবাদ! আবার আসবেন।' },
   kot: { en: 'KOT', hi: 'KOT', bn: 'KOT' },
+  stop: { en: 'DO NOT MAKE', hi: 'न बनाएँ', bn: 'বানাবেন না' },
   dineIn: { en: 'Dine-in', hi: 'डाइन-इन', bn: 'ডাইন-ইন' },
   takeaway: { en: 'Takeaway', hi: 'टेकअवे', bn: 'টেকঅ্যাওয়ে' },
   delivery: { en: 'Delivery', hi: 'डिलीवरी', bn: 'ডেলিভারি' },

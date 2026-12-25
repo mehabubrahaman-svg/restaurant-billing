@@ -185,7 +185,7 @@ export class Order extends AggregateRoot {
     return this.s.lines.filter((l) => l.status === 'PENDING');
   }
 
-  /** Something already went to the kitchen, so cancelling needs a manager. */
+  /** Something already went to the kitchen, so cancelling needs orders.cancel. */
   get hasSentItems(): boolean {
     return this.s.lines.some((l) => isSent(l.status));
   }
@@ -268,13 +268,23 @@ export class Order extends AggregateRoot {
 
   /**
    * Removes a line. A PENDING line just goes; one the kitchen already has
-   * needs a reason (and, in the application layer, a manager's permission).
-   * Returns whether the kitchen had it.
+   * needs a reason (and, in the application layer, orders.item_cancel).
+   *
+   * `part` cancels only some of a sent line ("one of the four naan"): the
+   * rest stays as it was, and the cancelled part becomes a CANCELLED line of
+   * its own (`part.id`) on the same KOT, with its own reason and wastage.
+   *
+   * Returns the cancelled line, and whether the kitchen had it.
    */
   cancelLine(
     id: string,
     expectedVersion: number,
-    input: { reason: string | null; isWastage: boolean; by: string | null },
+    input: {
+      reason: string | null;
+      isWastage: boolean;
+      by: string | null;
+      part?: { readonly id: string; readonly quantity: number } | undefined;
+    },
     at: Date,
   ): { wasSent: boolean; line: OrderLine } {
     this.assertOpen();
@@ -290,19 +300,65 @@ export class Order extends AggregateRoot {
         'give a reason for cancelling an item the kitchen already has',
       );
     }
+    const { part } = input;
+    if (part && (part.quantity < 1 || part.quantity > line.quantity)) {
+      throw new DomainError(
+        'VALIDATION_FAILED',
+        `only ${line.quantity} of ${line.name} can be cancelled`,
+      );
+    }
+    let target = line;
+    const of = line.quantity;
+    if (part && part.quantity < of) {
+      if (!wasSent) {
+        throw new DomainError(
+          'VALIDATION_FAILED',
+          'this item is still on the pad; change its quantity instead',
+        );
+      }
+      target = { ...line, id: part.id, quantity: part.quantity, version: 0 };
+      this.s.lines.push(target);
+      line.quantity = of - part.quantity;
+      line.version += 1;
+      this.dirty.add(id);
+    }
+    this.strikeOut(target, id, of, { ...input, wholeOrder: false }, at);
+    return { wasSent, line: target };
+  }
+
+  /** Marks a line CANCELLED and says so; `itemId` and `of` are the line it was part of. */
+  private strikeOut(
+    line: OrderLine,
+    itemId: string,
+    of: number,
+    input: { reason: string | null; isWastage: boolean; by: string | null; wholeOrder: boolean },
+    at: Date,
+  ): void {
+    const was = line.status;
+    const wasSent = isSent(was);
     line.status = 'CANCELLED';
     line.cancelReason = input.reason;
     line.cancelledBy = input.by;
     line.cancelledAt = at;
     line.isWastage = wasSent && input.isWastage;
     line.version += 1;
-    this.dirty.add(id);
+    this.dirty.add(line.id);
     this.raise(
       'OrderItemCancelled',
-      { itemId: id, kotId: line.kotId, wasSent, reason: input.reason, isWastage: line.isWastage },
+      {
+        itemId,
+        cancelledItemId: line.id,
+        quantity: line.quantity,
+        of,
+        kotId: line.kotId,
+        was,
+        wasSent,
+        reason: input.reason,
+        isWastage: line.isWastage,
+        wholeOrder: input.wholeOrder,
+      },
       at,
     );
-    return { wasSent, line };
   }
 
   /** Called by FireKot: these PENDING lines are now on the given KOT. */
@@ -320,24 +376,25 @@ export class Order extends AggregateRoot {
     this.raise('OrderItemsSent', { kotIds: [...new Set(assignments.values())] }, at);
   }
 
-  cancel(input: { reason: string; by: string | null }, at: Date): OrderLine[] {
+  /**
+   * Cancels the order and every line on it, any time before the bill. Each
+   * line says so with its own event, so stock comes back or is booked as
+   * wastage (`isWastage`: the food was already made).
+   */
+  cancel(input: { reason: string; isWastage: boolean; by: string | null }, at: Date): OrderLine[] {
     this.assertOpen();
-    const cancelled: OrderLine[] = [];
-    for (const line of this.s.lines) {
-      if (line.status === 'CANCELLED') continue;
-      line.status = 'CANCELLED';
-      line.cancelReason = input.reason;
-      line.cancelledBy = input.by;
-      line.cancelledAt = at;
-      line.version += 1;
-      this.dirty.add(line.id);
-      cancelled.push(line);
-    }
+    const cancelled = this.live();
+    // What the kitchen still had to make or hand over, to tell it.
+    const stopped = cancelled
+      .filter((l) => l.kotId !== null && l.status !== 'SERVED')
+      .map((l) => ({ itemId: l.id, kotId: l.kotId! }));
+    for (const line of cancelled)
+      this.strikeOut(line, line.id, line.quantity, { ...input, wholeOrder: true }, at);
     this.s.status = 'CANCELLED';
     this.s.cancelReason = input.reason;
     this.s.cancelledBy = input.by;
     this.s.closedAt = at;
-    this.raise('OrderCancelled', { reason: input.reason, tableId: this.s.tableId }, at);
+    this.raise('OrderCancelled', { reason: input.reason, tableId: this.s.tableId, stopped }, at);
     return cancelled;
   }
 

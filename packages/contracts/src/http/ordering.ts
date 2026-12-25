@@ -185,14 +185,21 @@ export const UpdateOrderItemRequestSchema = z.object({
 export const CancelOrderItemRequestSchema = z.object({
   version: Version,
   reason: z.string().trim().min(3).max(200).optional(),
-  /** Food was already made and is thrown away (counts as wastage in Phase 2). */
+  /** Food was already made and is thrown away: its ingredients are booked as wastage, not put back. */
   isWastage: z.boolean().default(false),
+  /** Only this many of a sent item; the rest stays on the order. Left out: all of it. */
+  quantity: z.number().int().min(1).max(99).optional(),
 });
 
-/** Nothing sent yet: orders.update. Anything sent: orders.cancel or a manager's approval. */
+/**
+ * Any time before the bill. Nothing sent yet: orders.update. Anything sent:
+ * orders.cancel or a manager's approval.
+ */
 export const CancelOrderRequestSchema = z.object({
   version: Version,
   reason: z.string().trim().min(3).max(200),
+  /** The food was already made: wastage. Otherwise what was sent goes back into stock. */
+  isWastage: z.boolean().default(false),
 });
 
 /** Sends every PENDING item: one KOT per kitchen station. */

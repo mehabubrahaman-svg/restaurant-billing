@@ -438,7 +438,9 @@ export class BillingService {
                 taxType: g.taxType,
                 isInclusive: g.isInclusive,
                 invoiceSeries: g.invoiceSeries,
-                components: g.components,
+                // Switched off in Admin → Taxes: nothing is charged, but the line keeps its
+                // group (and so its bill series and its place in the reports).
+                components: g.isActive ? g.components : [],
               }
             : null,
         );

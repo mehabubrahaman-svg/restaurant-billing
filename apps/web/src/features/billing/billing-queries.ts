@@ -57,6 +57,8 @@ export function useBillPreview(
     queryKey: BILLING_KEYS.preview(orderId, version, request),
     queryFn: ({ signal }) => api.billing.preview(orderId, request, signal),
     enabled,
+    // Always asked again when an order is opened: a tax or charge may have changed on another device.
+    staleTime: 0,
     placeholderData: keepPreviousData,
     retry: false,
   });

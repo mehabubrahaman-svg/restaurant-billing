@@ -212,7 +212,13 @@ export class OrderService {
   cancelItem(
     id: string,
     itemId: string,
-    input: { version: number; reason?: string | undefined; isWastage: boolean },
+    input: {
+      version: number;
+      reason?: string | undefined;
+      isWastage: boolean;
+      /** Only this many of it; left out, the whole line. */
+      quantity?: number | undefined;
+    },
     ctx: CommandContext,
     elevation: Elevation,
   ): Order {
@@ -220,6 +226,7 @@ export class OrderService {
       const now = this.d.clock.now();
       const order = this.load(ctx.branchId, id);
       const current = order.line(itemId);
+      const before = pick(current);
       if (
         current.status !== 'PENDING' &&
         current.status !== 'CANCELLED' &&
@@ -233,14 +240,23 @@ export class OrderService {
       const { wasSent, line } = order.cancelLine(
         itemId,
         input.version,
-        { reason: input.reason ?? null, isWastage: input.isWastage, by: ctx.actorId },
+        {
+          reason: input.reason ?? null,
+          isWastage: input.isWastage,
+          by: ctx.actorId,
+          part:
+            input.quantity === undefined
+              ? undefined
+              : { id: this.d.ids.next(), quantity: input.quantity },
+        },
         now,
       );
       const kots: Kot[] = [];
       if (wasSent && line.kotId) {
         const kot = this.d.kots.get(ctx.branchId, line.kotId);
         if (kot && kot.state.status !== 'SERVED') {
-          kot.cancelLine(itemId, now);
+          if (line.id === itemId) kot.cancelLine(itemId, now);
+          else kot.cancelPart(itemId, line.id, now);
           this.d.kots.save(kot, ctx.actorId);
           kots.push(kot);
         }
@@ -250,7 +266,7 @@ export class OrderService {
         action: wasSent ? 'order.item.void' : 'order.item.remove',
         entityType: 'Order',
         entityId: order.id,
-        before: pick(current),
+        before,
         after: { itemId, name: line.name, quantity: line.quantity, isWastage: line.isWastage },
         reason: input.reason ?? null,
       });
@@ -443,7 +459,7 @@ export class OrderService {
           kotNo: this.d.kots.nextKotNo(ctx.branchId, businessDate),
           businessDate,
           createdBy: ctx.actorId!,
-          lineIds: lines.map((l) => l.id),
+          lines: lines.map((l) => ({ id: l.id, quantity: l.quantity })),
           prepTimeSec: prep.length > 0 ? Math.max(...prep) : null,
         },
         now,
@@ -458,7 +474,7 @@ export class OrderService {
 
   cancel(
     id: string,
-    input: { version: number; reason: string },
+    input: { version: number; reason: string; isWastage: boolean },
     ctx: CommandContext,
     elevation: Elevation,
   ): Order {
@@ -472,7 +488,8 @@ export class OrderService {
           'the kitchen already has items from this order; a manager must approve',
         );
       }
-      order.cancel({ reason: input.reason, by: ctx.actorId }, now);
+      const { subtotal } = order;
+      order.cancel({ reason: input.reason, isWastage: input.isWastage, by: ctx.actorId }, now);
       const kots = this.d.kots.forOrder(order.id).filter((k) => isLive(k));
       for (const kot of kots) {
         kot.cancel(now);
@@ -484,7 +501,12 @@ export class OrderService {
         action: 'order.cancel',
         entityType: 'Order',
         entityId: order.id,
-        after: { subtotal: 0, cancelledKots: kots.map((k) => k.state.kotNo) },
+        before: { subtotal },
+        after: {
+          subtotal: 0,
+          cancelledKots: kots.map((k) => k.state.kotNo),
+          isWastage: input.isWastage,
+        },
         reason: input.reason,
       });
       scope.recordEvents([...order.pullEvents(), ...kots.flatMap((k) => k.pullEvents())]);

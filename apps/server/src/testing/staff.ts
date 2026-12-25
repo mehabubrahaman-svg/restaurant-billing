@@ -35,6 +35,17 @@ export async function signInAs(s: TestServer, admin: Call, roleCode: string, use
   return caller(s, session.accessToken);
 }
 
+/** Takes permissions away from a role, as an owner does in Admin → Roles. Before its staff sign in. */
+export async function takeAway(admin: Call, roleCode: string, ...permissions: string[]) {
+  const roles = RolesResponseSchema.parse((await admin('GET', '/roles')).json()).data;
+  const role = roles.find((r) => r.code === roleCode)!;
+  const res = await admin('PATCH', `/roles/${role.id}`, {
+    version: role.version,
+    permissions: role.permissions.filter((p) => !permissions.includes(p)),
+  });
+  if (res.statusCode !== 200) throw new Error(`could not edit ${roleCode}: ${res.body}`);
+}
+
 /** Rows a command wrote to the audit log and the outbox, for the Definition-of-Done check. */
 export function trail(s: TestServer, entityId: string) {
   const db = s.database.db;

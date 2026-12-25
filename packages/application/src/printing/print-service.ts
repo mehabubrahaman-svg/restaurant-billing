@@ -126,7 +126,13 @@ export class PrintService {
   }
 
   /** KOT printers for the ticket's station (or for every station). None configured: nothing printed. */
-  async printKot(kotId: string, branchId: string, reprint: boolean): Promise<PrintOutcome[]> {
+  async printKot(
+    kotId: string,
+    branchId: string,
+    reprint: boolean,
+    /** Print a cancellation slip for these items instead of the ticket. */
+    stop?: ReadonlySet<string>,
+  ): Promise<PrintOutcome[]> {
     const kot = this.d.kitchen.kot(branchId, kotId);
     if (!kot) throw new DomainError('NOT_FOUND', 'KOT not found');
     const printers = this.d.settings
@@ -140,7 +146,7 @@ export class PrintService {
       outcomes.push(
         await this.send(
           printer,
-          kotSlip(kot, slip, { reprint, localName: (id) => names.get(id) ?? null }),
+          kotSlip(kot, slip, { reprint, stop, localName: (id) => names.get(id) ?? null }),
           branchId,
         ),
       );

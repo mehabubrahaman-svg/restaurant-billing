@@ -85,6 +85,7 @@ export function TaxesPage() {
                     <Switch
                       className="mt-auto border-t pt-2"
                       label={g.isActive ? t('common.active') : t('common.inactive')}
+                      description={g.isActive ? t('taxes.activeHint') : t('taxes.inactiveHint')}
                       checked={g.isActive}
                       disabled={toggle.isPending}
                       onCheckedChange={() => toggle.mutate(g)}

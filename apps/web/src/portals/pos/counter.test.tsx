@@ -92,6 +92,73 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+describe('POS counter: changing the order before the bill', () => {
+  const MAY_CHANGE = [...CASHIER, 'tables.view', 'orders.create', 'orders.update'];
+  const preview = {
+    [`POST /orders/${ORDER_ID}/bill-preview`]: () => json({ invoices: [makeDraft()] }),
+  };
+
+  it('cancels the order with a reason and clears the counter', async () => {
+    const fetchMock = hub(
+      {
+        ...preview,
+        [`POST /orders/${ORDER_ID}/cancel`]: () => {
+          order = makeOrder({ ...order, status: 'CANCELLED', version: 2 });
+          return json(order);
+        },
+      },
+      MAY_CHANGE,
+    );
+    const { router } = renderApp(`/pos?order=${ORDER_ID}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel order' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Cancel order #142?' });
+    const confirm = within(dialog).getByRole('button', { name: 'Cancel order' });
+    expect(confirm).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guest left' }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Food was already made/ }));
+    await expectNoAxeViolations();
+    fireEvent.click(confirm);
+
+    expect(await screen.findByText('Order #142 cancelled.')).toBeInTheDocument();
+    expect(bodyOf(callsTo(fetchMock, 'POST', `/orders/${ORDER_ID}/cancel`)[0]!)).toEqual({
+      version: 1,
+      reason: 'Guest left',
+      isWastage: true,
+    });
+    expect(router.state.location.search).toBe('');
+    expect(screen.getByText('No open orders.')).toBeInTheDocument();
+  });
+
+  it('opens the order pad to change items, and Back returns to the bill', async () => {
+    hub(preview, MAY_CHANGE);
+    const { router } = renderApp(`/pos?order=${ORDER_ID}`);
+    fireEvent.click(await screen.findByRole('link', { name: 'Change items' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/captain/orders/${ORDER_ID}`));
+    fireEvent.click(await screen.findByRole('link', { name: 'Back to billing' }));
+    expect(await screen.findByRole('button', { name: /Generate bill/ })).toBeInTheDocument();
+    expect(router.state.location.search).toBe(`?order=${ORDER_ID}`);
+  });
+
+  it('offers neither once the order is billed, nor to someone who can’t change orders', async () => {
+    hub(preview, CASHIER);
+    const { unmount } = renderApp(`/pos?order=${ORDER_ID}`);
+    await screen.findByRole('button', { name: /Generate bill/ });
+    expect(screen.queryByRole('button', { name: 'Cancel order' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Change items' })).toBeNull();
+    unmount();
+
+    order = makeOrder({ ...order, status: 'BILLED' });
+    hub(
+      { [`GET /orders/${ORDER_ID}/invoices`]: () => json({ data: [makeInvoice()] }) },
+      MAY_CHANGE,
+    );
+    renderApp(`/pos?order=${ORDER_ID}`);
+    await screen.findByRole('button', { name: 'Cancel bill' });
+    expect(screen.queryByRole('button', { name: 'Cancel order' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Change items' })).toBeNull();
+  });
+});
+
 describe('POS counter: bill', () => {
   it('previews the bill live, with a discount above the limit approved by a manager', async () => {
     const fetchMock = hub({

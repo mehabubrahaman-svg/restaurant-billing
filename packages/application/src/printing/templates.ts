@@ -61,7 +61,13 @@ export function invoiceSlip(
   blocks.push({ kind: 'rule', char: '=' });
   blocks.push({
     kind: 'text',
-    text: invoice.kind === 'CREDIT_NOTE' ? L('creditNote') : L('taxInvoice'),
+    // No tax on it (GST switched off, or the delivery app pays it): a plain bill.
+    text:
+      invoice.kind === 'CREDIT_NOTE'
+        ? L('creditNote')
+        : invoice.taxes.length === 0
+          ? L('bill')
+          : L('taxInvoice'),
     align: 'center',
     bold: true,
   });
@@ -161,11 +167,18 @@ export function invoiceSlip(
   return { blocks, cut: true };
 }
 
-/** The kitchen ticket: big number, where it goes, items with notes in capitals. */
+/**
+ * The kitchen ticket: big number, where it goes, items with notes in capitals.
+ * With `stop`, a cancellation slip instead: only those items, struck out, with why.
+ */
 export function kotSlip(
   kot: KotView,
   ctx: SlipContext,
-  options: { reprint: boolean; localName?: (itemId: string) => string | null },
+  options: {
+    reprint: boolean;
+    localName?: (itemId: string) => string | null;
+    stop?: ReadonlySet<string> | undefined;
+  },
 ): PrintDocument {
   const L = (k: Parameters<typeof label>[0]) => label(k, ctx.languages);
   const blocks: PrintBlock[] = [
@@ -173,6 +186,14 @@ export function kotSlip(
   ];
   if (options.reprint)
     blocks.push({ kind: 'text', text: `*** ${L('duplicate')} ***`, align: 'center', bold: true });
+  if (options.stop)
+    blocks.push({
+      kind: 'text',
+      text: `*** ${L('cancelled')} ***`,
+      align: 'center',
+      bold: true,
+      size: 2,
+    });
   if (kot.stationName)
     blocks.push({ kind: 'text', text: kot.stationName, align: 'center', bold: true });
   const where = kot.tableLabel
@@ -193,7 +214,9 @@ export function kotSlip(
     right: kot.captainName ? `${L('captain')}: ${kot.captainName}` : '',
   });
   blocks.push({ kind: 'rule' });
+  if (options.stop) blocks.push({ kind: 'text', text: `${L('stop')}:`, bold: true, size: 2 });
   for (const item of kot.items) {
+    if (options.stop && !options.stop.has(item.id)) continue;
     const cancelled = item.status === 'CANCELLED';
     const name = item.variantName ? `${item.name} (${item.variantName})` : item.name;
     blocks.push({
@@ -215,6 +238,8 @@ export function kotSlip(
         text: `   ** ${L('note')}: ${item.specialNote.toUpperCase()} **`,
         bold: true,
       });
+    if (options.stop && item.cancelReason)
+      blocks.push({ kind: 'text', text: `   (${item.cancelReason})` });
   }
   blocks.push({ kind: 'rule' });
   return { blocks, cut: true };

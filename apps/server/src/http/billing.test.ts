@@ -136,6 +136,52 @@ describe('billing', () => {
     ]);
   });
 
+  it('charges no tax once its group is switched off, and all of it again when switched on', async () => {
+    const { admin, cashier, servedOrder, tables } = await billingSetup();
+    const order = await servedOrder();
+    const preview = async (id = order.id) =>
+      BillPreviewResponseSchema.parse(
+        (await cashier('POST', `/orders/${id}/bill-preview`, {})).json(),
+      ).invoices[0]!;
+    expect((await preview()).taxTotal).toBe(4800);
+
+    const switchGst = async (isActive: boolean) => {
+      const groups = (await admin('GET', '/tax-groups')).json().data as {
+        id: string;
+        taxType: string;
+        version: number;
+      }[];
+      for (const g of groups.filter((x) => x.taxType === 'GST')) {
+        const res = await admin('PATCH', `/tax-groups/${g.id}`, { version: g.version, isActive });
+        expect(res.json().isActive).toBe(isActive);
+      }
+    };
+    await switchGst(false);
+    expect(await preview()).toMatchObject({
+      subtotal: 96000,
+      taxes: [],
+      taxTotal: 0,
+      roundOff: 0,
+      grandTotal: 96000,
+    });
+    const bill = BillResponseSchema.parse(
+      (await cashier('POST', `/orders/${order.id}/invoice`, {})).json(),
+    ).invoices[0]!;
+    expect(bill).toMatchObject({ series: 'INV', taxes: [], taxTotal: 0, grandTotal: 96000 });
+    const heading = async () =>
+      (await cashier('GET', `/invoices/${bill.id}/receipt`))
+        .json()
+        .blocks.map((b: { text?: string }) => b.text);
+    expect(await heading()).toContain('BILL');
+    expect(await heading()).not.toContain('TAX INVOICE');
+
+    // Back on: the next order is taxed; the bill already made keeps what it charged.
+    await switchGst(true);
+    const next = await servedOrder(tables.t2.id);
+    expect((await preview(next.id)).taxTotal).toBe(4800);
+    expect((await cashier('GET', `/invoices/${bill.id}`)).json().taxTotal).toBe(0);
+  });
+
   it('needs everything sent before billing, and a manager above the discount limit', async () => {
     const { cashier, captain, servedOrder, approval, menu } = await billingSetup();
     const order = await servedOrder();

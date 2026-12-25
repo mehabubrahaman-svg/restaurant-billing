@@ -787,6 +787,7 @@
       "splitHint": "Liquor is billed separately with state VAT; food and drinks carry GST.",
       "generate": "Generate bill",
       "noItems": "This order has no items to bill.",
+      "changeItems": "Change items",
       "billed": "{count, plural, one {Bill {numbers} issued.} other {Bills {numbers} issued.}}"
     },
     "orderStatus": {
@@ -1715,6 +1716,8 @@
     "inclusiveBadge": "Tax inclusive",
     "gstRate": "GST rate (%)",
     "gstRateHint": "Total GST, e.g. 5. CGST and SGST are half each; IGST is the full rate.",
+    "activeHint": "Charged on bills.",
+    "inactiveHint": "Not charged: new bills add no tax for this group. Bills already made keep theirs.",
     "gstPreview": "Within the state: CGST {half}% + SGST {half}%. Other states: IGST {full}%.",
     "advanced": "Advanced: edit each component",
     "components": "Components",
@@ -2477,6 +2480,7 @@
     "titleTable": "{label} · Order #{orderNo}",
     "titleToken": "{type} · Token {token, number} · #{orderNo}",
     "backToFloor": "Back to floor",
+    "backToCounter": "Back to billing",
     "closed": {
       "OPEN": "This order is open.",
       "PENDING_APPROVAL": "This QR order waits for a captain to confirm it.",
@@ -2566,7 +2570,11 @@
     "cancel": {
       "itemAction": "Cancel {name}",
       "itemTitle": "Cancel {name} ×{quantity, number}?",
-      "itemHint": "It has already gone to the kitchen. A manager may need to approve.",
+      "itemHint": "It has already gone to the kitchen. The kitchen will be told.",
+      "howMany": "How many to cancel",
+      "staying": "{count, plural, =0 {None stay on the order.} one {# stays on the order.} other {# stay on the order.}}",
+      "fewer": "Cancel one less",
+      "more": "Cancel one more",
       "itemConfirm": "Cancel item",
       "keep": "Keep item",
       "reason": "Reason",
@@ -2578,11 +2586,11 @@
         "kitchenOut": "Kitchen ran out"
       },
       "wastage": "Food was already made (wastage)",
-      "wastageHint": "Counted as wastage in stock reports.",
+      "wastageHint": "Its ingredients count as wastage. Leave this off and they go back into stock.",
       "orderAction": "Cancel order",
       "orderTitle": "Cancel order #{orderNo}?",
       "orderHint": "Nothing has gone to the kitchen yet. The table becomes free.",
-      "orderSentHint": "Some dishes have gone to the kitchen. A manager may need to approve.",
+      "orderSentHint": "Some dishes have gone to the kitchen. The kitchen will be told.",
       "orderConfirm": "Cancel order",
       "keepOrder": "Keep order",
       "orderReasons": {

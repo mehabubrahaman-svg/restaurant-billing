@@ -415,6 +415,10 @@ export class RelayIntegrationService {
             0,
             200,
           ),
+          // Nobody is there to say, so the kitchen's own status decides: started on it means wasted.
+          isWastage: order.lines.some(
+            (l) => l.status === 'PREPARING' || l.status === 'READY' || l.status === 'SERVED',
+          ),
         },
         ctx,
         { mayCancelSent: true },

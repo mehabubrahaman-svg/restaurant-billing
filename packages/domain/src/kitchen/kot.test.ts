@@ -14,7 +14,7 @@ const fire = (lineIds = ['l1', 'l2'], prepTimeSec: number | null = null) =>
       kotNo: 31,
       businessDate: '2026-10-28',
       createdBy: 'u1',
-      lineIds,
+      lines: lineIds.map((id) => ({ id, quantity: 1 })),
       prepTimeSec,
     },
     at,
@@ -75,6 +75,18 @@ describe('Kot', () => {
     expect(() => other.moveTo('READY', null, t(2))).toThrow(
       expect.objectContaining({ code: 'INVALID_STATE_TRANSITION' }),
     );
+  });
+
+  it('keeps cooking the rest when only some of an item is cancelled', () => {
+    const kot = fire(['l1']);
+    kot.cancelPart('l1', 'l1b', t(1));
+    expect(kot.state.status).toBe('NEW');
+    kot.bumpLine('l1', 'chef', t(3));
+    expect(kot.state.status).toBe('READY');
+    expect(kot.state.lines.map((l) => [l.id, l.status])).toEqual([
+      ['l1', 'READY'],
+      ['l1b', 'CANCELLED'],
+    ]);
   });
 
   it('assigns a chef until the KOT is served', () => {

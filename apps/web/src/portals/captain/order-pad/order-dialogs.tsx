@@ -1,5 +1,5 @@
 import type { Order, OrderItem } from '@restroos/contracts';
-import { Alert, Button, Checkbox, cn, Dialog, Field, Input, TYPO } from '@restroos/ui';
+import { Alert, Button, Checkbox, cn, Dialog, Field, Input, Stepper, TYPO } from '@restroos/ui';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -8,6 +8,7 @@ import { api } from '../../../api/endpoints';
 import { ApprovalCancelledError, withApproval } from '../../../features/approval/with-approval';
 import { composeNote, QUICK_NOTES } from '../../../features/orders/item-options';
 import { ORDER_KEYS, setOrder } from '../../../features/orders/order-queries';
+import { useFormat } from '../../../i18n/use-format';
 import { useErrorMessage } from '../../../lib/errors';
 import { NoteEditor } from './item-options-sheet';
 
@@ -123,10 +124,15 @@ function ReasonField<K extends string>({
   );
 }
 
+/** The kitchen has started on it, so what is cancelled is probably thrown away. */
+const isMade = (item: OrderItem) =>
+  item.status === 'PREPARING' || item.status === 'READY' || item.status === 'SERVED';
+
 /**
- * Cancel a line already sent to the kitchen: needs a reason, says whether the
- * food was made (wastage), and a manager's approval when the captain's role
- * lacks orders.item_cancel (403 APPROVAL_REQUIRED → PIN → retry).
+ * Cancel a line already sent to the kitchen, or only some of it ("1 of 4"):
+ * needs a reason, says whether the food was made (wastage), and a manager's
+ * approval when the role lacks orders.item_cancel (403 APPROVAL_REQUIRED →
+ * PIN → retry).
  */
 export function CancelItemDialog({
   order,
@@ -142,8 +148,11 @@ export function CancelItemDialog({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const errorMessage = useErrorMessage();
+  const format = useFormat();
   const [reason, setReason] = useState('');
-  const [wastage, setWastage] = useState(item.status === 'PREPARING' || item.status === 'READY');
+  const [wastage, setWastage] = useState(isMade(item));
+  const [quantity, setQuantity] = useState(item.quantity);
+  const staying = item.quantity - quantity;
   const valid = reason.trim().length >= 3;
 
   const cancel = useMutation({
@@ -152,7 +161,12 @@ export function CancelItemDialog({
         api.orders.cancelItem(
           order.id,
           item.id,
-          { version: item.version, reason: reason.trim(), isWastage: wastage },
+          {
+            version: item.version,
+            reason: reason.trim(),
+            isWastage: wastage,
+            ...(staying > 0 ? { quantity } : {}),
+          },
           {
             // A fresh key per attempt: the approved retry is a new request.
             idempotencyKey: newIdempotencyKey(),
@@ -177,7 +191,7 @@ export function CancelItemDialog({
       onClose={onClose}
       dismissible={!cancel.isPending}
       closeLabel={t('common.close')}
-      title={t('order.cancel.itemTitle', { name, quantity: item.quantity })}
+      title={t('order.cancel.itemTitle', { name, quantity })}
       description={t('order.cancel.itemHint')}
       size="sm"
       footer={
@@ -204,6 +218,26 @@ export function CancelItemDialog({
             {errorMessage(cancel.error)}
           </Alert>
         )}
+        {item.quantity > 1 && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex min-w-0 flex-col">
+              <span className={TYPO.titleSmall}>{t('order.cancel.howMany')}</span>
+              <span className={cn(TYPO.bodyMedium, 'text-muted-foreground')} aria-live="polite">
+                {t('order.cancel.staying', { count: staying })}
+              </span>
+            </span>
+            <Stepper
+              value={quantity}
+              min={1}
+              max={item.quantity}
+              onValueChange={setQuantity}
+              disabled={cancel.isPending}
+              display={format.number(quantity)}
+              decrementLabel={t('order.cancel.fewer')}
+              incrementLabel={t('order.cancel.more')}
+            />
+          </div>
+        )}
         <ReasonField
           keys={ITEM_REASONS}
           labelOf={(k) => t(`order.cancel.itemReasons.${k}`)}
@@ -221,7 +255,10 @@ export function CancelItemDialog({
   );
 }
 
-/** Cancel the whole order. Anything already sent needs orders.cancel or a manager's approval. */
+/**
+ * Cancel the whole order, any time before the bill. Anything already sent
+ * needs orders.cancel or a manager's approval.
+ */
 export function CancelOrderDialog({
   order,
   onClose,
@@ -237,13 +274,14 @@ export function CancelOrderDialog({
   const [reason, setReason] = useState('');
   const valid = reason.trim().length >= 3;
   const sent = order.items.some((i) => i.status !== 'PENDING' && i.status !== 'CANCELLED');
+  const [wastage, setWastage] = useState(order.items.some(isMade));
 
   const cancel = useMutation({
     mutationFn: () =>
       withApproval((approverToken) =>
         api.orders.cancel(
           order.id,
-          { version: order.version, reason: reason.trim() },
+          { version: order.version, reason: reason.trim(), isWastage: sent && wastage },
           {
             idempotencyKey: newIdempotencyKey(),
             ...(approverToken === undefined ? {} : { approverToken }),
@@ -300,6 +338,14 @@ export function CancelOrderDialog({
           value={reason}
           onChange={setReason}
         />
+        {sent && (
+          <Checkbox
+            checked={wastage}
+            onChange={(e) => setWastage(e.target.checked)}
+            label={t('order.cancel.wastage')}
+            description={t('order.cancel.wastageHint')}
+          />
+        )}
       </div>
     </Dialog>
   );

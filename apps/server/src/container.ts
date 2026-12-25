@@ -194,6 +194,15 @@ export interface ContainerOverrides {
   hubLifecycle?: HubLifecycle;
 }
 
+/** billing.default_tax_group_id: the tax of dishes that have no tax group of their own. */
+const defaultTaxGroupId = (db: SqliteDatabase): string | null =>
+  db
+    .prepare<[], string | null>(
+      "SELECT json_extract(value_json, '$') FROM settings WHERE key = 'billing.default_tax_group_id' LIMIT 1",
+    )
+    .pluck()
+    .get() ?? null;
+
 export function buildContainer(
   config: ServerConfig,
   logger: Logger,
@@ -367,6 +376,7 @@ export function buildContainer(
           floor: new SqliteFloorRepository(c.db),
           catalog: new SqliteCatalogRepository(c.db),
           settings: new SqliteSettingsRepository(c.db),
+          defaultTaxGroupId: () => defaultTaxGroupId(c.db),
           orders: c.orderService,
           ratings: new SqliteRatingRepository(c.db),
           unitOfWork: c.unitOfWork,
@@ -531,13 +541,7 @@ export function buildContainer(
           loyalty: c.loyaltyService,
           tiers: new SqliteMembershipTierRepository(c.db),
           calendar: c.calendar,
-          defaultTaxGroupId: () =>
-            c.db
-              .prepare<[], string | null>(
-                "SELECT json_extract(value_json, '$') FROM settings WHERE key = 'billing.default_tax_group_id' LIMIT 1",
-              )
-              .pluck()
-              .get() ?? null,
+          defaultTaxGroupId: () => defaultTaxGroupId(c.db),
           unitOfWork: c.unitOfWork,
           clock: c.clock,
           ids: c.ids,

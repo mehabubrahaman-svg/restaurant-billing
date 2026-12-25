@@ -406,10 +406,14 @@ export interface CancelOrderItemBody {
   version: number;
   reason?: string;
   isWastage: boolean;
+  /** Only this many of a sent item; left out, all of it. */
+  quantity?: number;
 }
 export interface CancelOrderBody {
   version: number;
   reason: string;
+  /** The food was already made. */
+  isWastage: boolean;
 }
 export type TransferMode = 'MOVE' | 'MERGE';
 

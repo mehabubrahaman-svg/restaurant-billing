@@ -1,4 +1,4 @@
-import { DomainError, type Kot, type Order } from '@restroos/domain';
+import { addsTax, DomainError, type Kot, type Order } from '@restroos/domain';
 import type { CatalogRepository, FoodType, Translations } from '../catalog/ports';
 import type { DishScore, RatingRepository } from '../crm/ratings';
 import type { FloorRepository } from '../floor/ports';
@@ -70,7 +70,7 @@ export interface QrMenuView {
     descriptionTranslations: Translations;
     foodType: FoodType;
     price: number;
-    /** The price already includes tax; otherwise tax is added on the bill. */
+    /** The price is what the guest pays: tax is inside it, or none is charged. Otherwise the bill adds tax. */
     taxIncluded: boolean;
     /** The dish photo (GET /media/{id}/thumb), or null. */
     imageId: string | null;
@@ -129,6 +129,8 @@ export class QrOrderingService {
       floor: FloorRepository;
       catalog: CatalogRepository;
       settings: SettingsRepository;
+      /** For dishes without a tax group of their own, as on the bill. */
+      defaultTaxGroupId: () => string | null;
       orders: OrderService;
       ratings: Pick<RatingRepository, 'bestsellers' | 'dishScores'>;
       unitOfWork: UnitOfWork;
@@ -149,6 +151,9 @@ export class QrOrderingService {
         sortOrder: c.sortOrder,
       }));
     const shown = new Set(categories.map((c) => c.id));
+    const defaultGroup = this.d.defaultTaxGroupId();
+    const groups = new Map(this.d.settings.taxGroups().map((g) => [g.id, addsTax(g)]));
+    const taxed = (id: string | null) => id !== null && (groups.get(id) ?? false);
     const items = this.d.catalog
       .items(table.branchId, false)
       .filter((i) => i.isActive && shown.has(i.categoryId))
@@ -161,9 +166,7 @@ export class QrOrderingService {
         descriptionTranslations: i.descriptionTranslations,
         foodType: i.foodType,
         price: i.basePrice,
-        taxIncluded: i.taxGroupId
-          ? (this.d.settings.taxGroup(i.taxGroupId)?.isInclusive ?? false)
-          : false,
+        taxIncluded: !taxed(i.taxGroupId ?? defaultGroup),
         variants: [...i.variants]
           .sort((a, b) => a.sortOrder - b.sortOrder)
           .map((v) => ({

@@ -253,6 +253,20 @@ export function computeBill(input: BillInput): ComputedInvoice[] {
   });
 }
 
+/** Whether a bill adds tax on top of a price in this group (null: no group, so no tax). */
+export function addsTax(
+  group:
+    (Pick<TaxGroupSpec, 'taxType' | 'isInclusive' | 'components'> & { isActive: boolean }) | null,
+): boolean {
+  return (
+    group !== null &&
+    group.isActive &&
+    group.taxType !== 'NONE' &&
+    !group.isInclusive &&
+    group.components.some((c) => c.rateBp > 0)
+  );
+}
+
 /** Splits `net` into taxable value and per-component tax for one line or charge. */
 export function applyTax(
   net: Money,
