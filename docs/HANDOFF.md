@@ -140,7 +140,6 @@ nothing shows it.
 
 **Ordering and stock consumption**
 - Deducting stock at invoice, instead of at KOT, isn't built.
-- Cancelling a whole order leaves its consumption in place.
 
 **Data the Hub returns in English**
 - These come back in English and the web rebuilds or shows them as they are:
@@ -204,6 +203,11 @@ nothing shows it.
 
 ## Waiting on the owner (2026-10-28)
 
+- **Released 3.0.3** (2026-12-25, tag `hub-v3.0.3`), at the owner's request:
+  - A tax group switched off in Admin → Taxes is no longer charged (`BillingService.billInput` drops its components). A bill with no tax lines prints BILL. The QR menu drops its "tax is added" note when no tax is added (`addsTax`).
+  - Admin, Manager, Cashier and Captain change or cancel an order without a manager's PIN until it is billed (migration 0023; the owner can take `orders.item_cancel` and `orders.cancel` from a role to bring the PIN back). Some of a sent or served item can be cancelled (`Order.cancelLine` with `part`). The billing counter has **Change items** (the order pad, with Back to billing) and **Cancel order**.
+  - Stock: a cancelled share, and now a whole cancelled order, goes back or is booked as wastage. `KotFired` carries the fired quantities, because a line can shrink afterwards.
+  - The kitchen's printer gets a cancellation slip (`printKotCancellations`).
 - **Released 3.0.2** (2026-11-09, tag `hub-v3.0.2`): the staff screens scale with the device (14 px root on a phone held upright, 16 px from about 800 px; the guest menu opts out), the captain and kitchen portals on the type tokens with the KDS cards a step smaller, icon-only header buttons on narrow and short screens (commit d4af1e1), on top of 3.0.1. The owner asked for it as "Build 3.0.2". The Android app needs no rebuild: it loads the Hub's web app.
 - **Released 3.0.1** (2026-11-08, tag `hub-v3.0.1`): the guest menu that fits the phone and its orientation, − n + and Remove under a chosen dish, the type scale with Inter and the per-device text size (commit 9507f8f), on top of 3.0.0. The owner asked for it as "installer 3.0.1". The iOS and Android apps keep 0.2.0; their builds for 9507f8f ran on push.
 - **Released 3.0.0** (2026-11-05, tag `hub-v3.0.0`): the owner asked for the next Windows installer to be "version 3.0", so the Hub went from 0.2.0 to 3.0.0. It carries Phase 5, the QR guest menu, guest ratings and the menu-upload fix. The iOS and Android apps keep their own versions (0.2.0); tag them only when the owner asks.
@@ -223,7 +227,7 @@ nothing shows it.
 - **Locale files:** add keys as text, never by a `JSON.parse`/`JSON.stringify` round trip. The round trip moves integer-like keys, such as the state codes ("19"), to the front of their object. Check for duplicate keys afterwards.
 - **Flaky tests:** under full-suite load, a few tests can time out: on the web, device pairing and the recipe section; on the server, the backup import (scrypt) and the first dish-photo test in `menu-images.test.ts` (it decodes a 1280 px PNG). Rerun the file on its own before treating it as a failure. `--continue` on `turbo run test` shows every package's result, not just up to the first failure.
 - **Relay tests:** both the relay's own tests and the Hub's `relay.test.ts` run a real relay and WebSocket on 127.0.0.1, on a random port.
-- **Migrations:** 0014 to 0019 were added in Phase 5, 0020 to 0022 after it. Every new business table has a no-delete trigger, as in 0004 (`bestsellers` is a configuration list, replaced whole, like `role_permissions`).
+- **Migrations:** 0014 to 0019 were added in Phase 5, 0020 to 0023 after it. Every new business table has a no-delete trigger, as in 0004 (`bestsellers` is a configuration list, replaced whole, like `role_permissions`).
 - **A new permission** needs a migration that inserts it and grants it to the existing roles that should have it (0022 does this for `feedback.manage`), the code in `packages/domain/src/identity/permissions.ts`, its name under `permissionNames` in each locale, and, for an Admin page, `ADMIN_PERMISSIONS` in `apps/web/src/app/portals.ts`.
 - **Rebuilding a table that others point at** (to change a CHECK): rebuild the child tables too, with their new copies pointing at the new parent, and drop the old children before the old parent. 0019 does this for `report_schedules` and `report_files`. Dropping a parent while children still point at it fails at commit, even with `defer_foreign_keys`, because SQLite counts those references when the old parent's rows go and doesn't recount them after the rename.
 
