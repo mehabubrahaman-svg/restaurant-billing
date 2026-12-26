@@ -5,6 +5,7 @@ import {
   Dialog,
   Field,
   Input,
+  Plus,
   SegmentedControl,
   Select,
   Switch,
@@ -16,8 +17,9 @@ import { isApiError } from '../../api/client';
 import { api } from '../../api/endpoints';
 import { usePermission } from '../../features/auth/permissions';
 import { invalidateStock, useUnits } from '../../features/inventory/inventory-queries';
-import { knownUnits, MILLI_PER_BASE, unitsFor } from '../../features/inventory/quantity';
+import { knownUnits, unitsFor } from '../../features/inventory/quantity';
 import { QuantityField, useItemName } from '../../features/inventory/stock-controls';
+import { BASE_UNITS, UnitDialog } from '../../features/inventory/unit-dialog';
 import { useStockFormat } from '../../features/inventory/use-stock-format';
 import { toast } from '../../features/toast/toast-store';
 import { useErrorMessage } from '../../lib/errors';
@@ -29,8 +31,6 @@ import {
   type ItemDraft,
   type ItemDraftField,
 } from './item-form';
-
-const BASE_UNITS: readonly BaseUnit[] = ['g', 'ml', 'pc'];
 
 /** Add or edit a stock item: names, category, units, shelf life and this branch's levels. */
 export function ItemDialog({
@@ -129,8 +129,11 @@ function ItemForm({
   const choices = unitsFor(draft.baseUnit, units);
   // The base unit itself is the '' choice, unless an item was saved with it explicitly.
   const purchaseChoices = choices.filter(
-    (u) => u.toBaseMilli !== MILLI_PER_BASE || u.id === draft.purchaseUnitId,
+    (u) => u.code !== draft.baseUnit || u.id === draft.purchaseUnitId,
   );
+  const purchaseUnit = choices.find((u) => u.id === draft.purchaseUnitId);
+  const conversion = purchaseUnit === undefined ? null : format.conversion(purchaseUnit);
+  const [addingUnit, setAddingUnit] = useState(false);
   const busy = save.isPending;
   const showError = save.isError && !isApiError(save.error, 'SKU_TAKEN');
 
@@ -139,7 +142,8 @@ function ItemForm({
       open
       size="lg"
       onClose={onClose}
-      dismissible={!busy}
+      // Esc in the unit dialog on top must not close this one too.
+      dismissible={!busy && !addingUnit}
       closeLabel={t('common.close')}
       title={
         item === null
@@ -273,22 +277,38 @@ function ItemForm({
               {baseLocked ? t('inventory.item.baseLocked') : t('inventory.item.baseHint')}
             </p>
           </fieldset>
-          <Field label={t('inventory.fields.purchaseUnit')} hint={t('inventory.item.purchaseHint')}>
-            {(p) => (
-              <Select
-                {...p}
-                value={draft.purchaseUnitId}
-                onChange={(e) => set('purchaseUnitId', e.target.value)}
-              >
-                <option value="">{t('inventory.item.sameAsBase')}</option>
-                {purchaseChoices.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {format.unitLabel(u.code)}
-                  </option>
-                ))}
-              </Select>
+          <div className="flex min-w-0 flex-col items-start gap-1.5">
+            <Field
+              label={t('inventory.fields.purchaseUnit')}
+              hint={
+                conversion === null
+                  ? t('inventory.item.purchaseHint')
+                  : `${conversion}. ${t('inventory.item.purchaseHint')}`
+              }
+              className="w-full"
+            >
+              {(p) => (
+                <Select
+                  {...p}
+                  value={draft.purchaseUnitId}
+                  onChange={(e) => set('purchaseUnitId', e.target.value)}
+                >
+                  <option value="">{t('inventory.item.sameAsBase')}</option>
+                  {purchaseChoices.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {format.unitOption(u)}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            {canManage && unitsUnavailable === null && (
+              <Button variant="outline" size="sm" onClick={() => setAddingUnit(true)}>
+                <Plus aria-hidden="true" />
+                {t('inventory.unit.add')}
+              </Button>
             )}
-          </Field>
+          </div>
         </div>
 
         <div className="grid items-start gap-4 md:grid-cols-2">
@@ -335,6 +355,15 @@ function ItemForm({
           />
         </div>
       </div>
+      {addingUnit && (
+        <UnitDialog
+          unit={null}
+          base={draft.baseUnit}
+          units={units}
+          onClose={() => setAddingUnit(false)}
+          onSaved={(unit) => set('purchaseUnitId', unit.id)}
+        />
+      )}
     </Dialog>
   );
 }

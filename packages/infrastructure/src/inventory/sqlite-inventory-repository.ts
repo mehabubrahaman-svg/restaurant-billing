@@ -9,6 +9,7 @@ import type {
   StockCountRecord,
   StockRecord,
   UnitRecord,
+  UnitUses,
 } from '@restroos/application';
 import type { Batch, ConsumptionLine } from '@restroos/domain';
 import type { SqliteDatabase } from '../db/connection';
@@ -30,6 +31,15 @@ const toItem = (r: ItemRow): InventoryItemRecord => ({
   isActive: r.isActive === 1,
 });
 
+type UnitRow = Omit<UnitRecord, 'isCustom' | 'isActive'> & { isCustom: number; isActive: number };
+const UNIT_COLUMNS = `id, code, name, base_code AS baseCode, to_base_milli AS toBaseMilli,
+                      is_custom AS isCustom, is_active AS isActive, version`;
+const toUnit = (r: UnitRow): UnitRecord => ({
+  ...r,
+  isCustom: r.isCustom === 1,
+  isActive: r.isActive === 1,
+});
+
 const ORG = '(SELECT id FROM organizations ORDER BY created_at LIMIT 1)';
 
 export class SqliteInventoryRepository implements InventoryRepository {
@@ -37,15 +47,71 @@ export class SqliteInventoryRepository implements InventoryRepository {
 
   units(): UnitRecord[] {
     return this.db
-      .prepare<[], UnitRecord>(
-        `SELECT id, code, name, base_code AS baseCode, to_base_milli AS toBaseMilli
-           FROM units ORDER BY base_code, to_base_milli`,
+      .prepare<[], UnitRow>(
+        `SELECT ${UNIT_COLUMNS} FROM units ORDER BY base_code, to_base_milli, is_custom, code`,
       )
-      .all();
+      .all()
+      .map(toUnit);
   }
 
   unit(id: string): UnitRecord | undefined {
-    return this.units().find((u) => u.id === id);
+    const r = this.db
+      .prepare<[string], UnitRow>(`SELECT ${UNIT_COLUMNS} FROM units WHERE id = ?`)
+      .get(id);
+    return r && toUnit(r);
+  }
+
+  insertUnit(r: UnitRecord): void {
+    this.db
+      .prepare(
+        `INSERT INTO units (id, code, name, base_code, to_base_milli, is_custom, is_active, version)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        r.id,
+        r.code,
+        r.name,
+        r.baseCode,
+        r.toBaseMilli,
+        r.isCustom ? 1 : 0,
+        r.isActive ? 1 : 0,
+        r.version,
+      );
+  }
+
+  updateUnit(r: UnitRecord): void {
+    const result = this.db
+      .prepare(
+        `UPDATE units SET code = ?, name = ?, to_base_milli = ?, is_active = ?, version = ?
+          WHERE id = ? AND version = ? AND is_custom = 1`,
+      )
+      .run(r.code, r.name, r.toBaseMilli, r.isActive ? 1 : 0, r.version, r.id, r.version - 1);
+    assertVersionMatched(result, 'Unit', r.id);
+  }
+
+  unitUses(id: string): UnitUses {
+    return this.db
+      .prepare<[string, string, string], UnitUses>(
+        `SELECT (SELECT count(*) FROM inventory_items WHERE purchase_unit_id = ? AND deleted_at IS NULL) AS items,
+                (SELECT count(*) FROM purchase_order_lines l JOIN purchase_orders p ON p.id = l.purchase_order_id
+                  WHERE l.unit_id = ? AND p.status NOT IN ('RECEIVED','CLOSED','CANCELLED'))
+              + (SELECT count(*) FROM grn_lines l JOIN grns g ON g.id = l.grn_id
+                  WHERE l.unit_id = ? AND g.status = 'DRAFT') AS openLines`,
+      )
+      .get(id, id, id)!;
+  }
+
+  unitsOnDocuments(): ReadonlySet<string> {
+    return new Set(
+      this.db
+        .prepare<[], string>(
+          `SELECT u.id FROM units u
+            WHERE EXISTS (SELECT 1 FROM purchase_order_lines l WHERE l.unit_id = u.id)
+               OR EXISTS (SELECT 1 FROM grn_lines l WHERE l.unit_id = u.id)`,
+        )
+        .pluck()
+        .all(),
+    );
   }
 
   item(id: string): InventoryItemRecord | undefined {

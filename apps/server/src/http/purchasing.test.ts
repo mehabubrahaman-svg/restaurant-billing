@@ -3,6 +3,8 @@ import {
   InventoryItemSchema,
   PurchaseOrderSchema,
   StockMovementsResponseSchema,
+  UnitSchema,
+  UnitsResponseSchema,
   VendorDuesReportSchema,
   VendorPaymentSchema,
   VendorSchema,
@@ -310,6 +312,106 @@ describe('purchasing', () => {
       ],
     });
     expect(late.json().code).toBe('INVALID_STATE_TRANSITION');
+  });
+
+  it('buys in a unit of the restaurant’s own, and keeps what it held once it is on a purchase', async () => {
+    const { admin, ok, items, vendors, stock, s } = await purchasing();
+    const store = await signInAs(s, admin, 'INVENTORY', 'gopal');
+    const cashier = await signInAs(s, admin, 'CASHIER', 'meera');
+    const crateBody = { name: 'Crate', baseCode: 'pc', toBaseMilli: 210_000 };
+    expect((await cashier('POST', '/units', crateBody)).statusCode).toBe(403);
+    let crate = await ok(store('POST', '/units', crateBody), UnitSchema);
+    expect(crate).toMatchObject({
+      code: 'Crate',
+      isCustom: true,
+      isActive: true,
+      conversionLocked: false,
+      version: 1,
+    });
+    // Names are told apart whatever their case, built-in ones included; pieces come whole.
+    for (const name of ['crate', 'DOZEN', 'Kg'])
+      expect((await store('POST', '/units', { ...crateBody, name })).json().code).toBe(
+        'UNIT_NAME_TAKEN',
+      );
+    for (const bad of [
+      { ...crateBody, name: 'Half', toBaseMilli: 500 },
+      { ...crateBody, name: 'None', toBaseMilli: 0 },
+      { ...crateBody, name: 'a.b' },
+    ])
+      expect((await store('POST', '/units', bad)).json().code).toBe('VALIDATION_FAILED');
+    const kg = await store('PATCH', '/units/unit-kg', { version: 1, toBaseMilli: 2_000_000 });
+    expect(kg.json().code).toBe('VALIDATION_FAILED');
+
+    // Before anything is bought in it, its size can be put right.
+    const update = (body: object) =>
+      store('PATCH', `/units/${crate.id}`, { version: crate.version, ...body });
+    crate = await ok(update({ toBaseMilli: 180_000, name: 'Egg crate' }), UnitSchema);
+    expect(crate).toMatchObject({ code: 'Egg crate', toBaseMilli: 180_000, version: 2 });
+    const eggs = await stock(items.eggs);
+    await ok(
+      store('PATCH', `/inventory-items/${eggs.id}`, {
+        version: eggs.version,
+        purchaseUnitId: crate.id,
+      }),
+      InventoryItemSchema,
+    );
+    const onRice = await store('PATCH', `/inventory-items/${items.rice.id}`, {
+      version: items.rice.version,
+      purchaseUnitId: crate.id,
+    });
+    expect(onRice.json().code).toBe('UNIT_MISMATCH');
+
+    // 2.5 crates of 180 at ₹1,080 a crate: 450 eggs at ₹6 each.
+    let grn = await ok(
+      store('POST', '/grns', {
+        vendorId: vendors.farms.id,
+        lines: [
+          {
+            inventoryItemId: eggs.id,
+            unitId: crate.id,
+            quantityMilli: 2_500,
+            unitPrice: 108_000,
+          },
+        ],
+      }),
+      GrnSchema,
+    );
+    expect(grn.lines[0]).toMatchObject({ unitCode: 'Egg crate' });
+    expect((await update({ isActive: false })).json().code).toBe('UNIT_IN_USE');
+    grn = await ok(store('POST', `/grns/${grn.id}/post`, { version: grn.version }), GrnSchema);
+    expect(await stock(items.eggs)).toMatchObject({ qtyMilli: 450_000, avgCostPerBase: 600_000 });
+
+    // The receipt says "2.5 Egg crate", so the crate goes on holding 180; its name may change.
+    expect((await update({ toBaseMilli: 210_000 })).json().code).toBe('UNIT_CONVERSION_LOCKED');
+    crate = await ok(update({ name: 'Crate 180' }), UnitSchema);
+    expect(crate).toMatchObject({ conversionLocked: true, toBaseMilli: 180_000 });
+    expect((await store('GET', `/grns/${grn.id}`)).json().lines[0].unitCode).toBe('Crate 180');
+
+    // Eggs are still bought in it; once they aren't, it retires and is offered no more.
+    expect((await update({ isActive: false })).json().code).toBe('UNIT_IN_USE');
+    const now = await stock(items.eggs);
+    await store('PATCH', `/inventory-items/${now.id}`, {
+      version: now.version,
+      purchaseUnitId: 'unit-dozen',
+    });
+    crate = await ok(update({ isActive: false }), UnitSchema);
+    const listed = async (query = '') =>
+      UnitsResponseSchema.parse((await store('GET', `/units${query}`)).json()).data.map(
+        (u) => u.code,
+      );
+    expect(await listed()).toEqual(['g', 'kg', 'ml', 'l', 'pc', 'dozen', 'tray']);
+    expect(await listed('?includeRetired=true')).toContain('Crate 180');
+    const again = await store('POST', '/purchase-orders', {
+      vendorId: vendors.farms.id,
+      lines: [{ inventoryItemId: eggs.id, unitId: crate.id, quantityMilli: 1_000, unitPrice: 1 }],
+    });
+    expect(again.json().code).toBe('VALIDATION_FAILED');
+    expect(trail(s, crate.id).audit).toEqual([
+      'inventory.unit.create',
+      'inventory.unit.update',
+      'inventory.unit.update',
+      'inventory.unit.update',
+    ]);
   });
 
   it('claims GST by the vendor’s state, and costs stock with the tax when there is no credit', async () => {

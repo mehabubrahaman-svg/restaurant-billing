@@ -4,7 +4,15 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFormat } from '../../i18n/use-format';
 import { tDynamic } from '../../lib/dynamic-t';
-import { costUnitOf, percentText, quantityParts, quantityText, unitPrice } from './quantity';
+import {
+  costUnitOf,
+  holdsSomething,
+  MILLI_PER_BASE,
+  percentText,
+  quantityParts,
+  quantityText,
+  unitPrice,
+} from './quantity';
 
 /** Stock quantities and prices in the user's language and digits: "28.35 kg", "₹86.67/kg". */
 export function useStockFormat() {
@@ -23,8 +31,29 @@ export function useStockFormat() {
       return amount(parts.value, parts.unit, signed);
     };
     const money = (paise: number) => format.money(Money.ofPaise(paise));
+    /** "1 crate = 24 pc". */
+    const conversionText = (unit: Unit) =>
+      t('inventory.unit.conversion', {
+        one: format.number(1),
+        unit: unitLabel(unit.code),
+        // qty() shows 1,000 g as 1 kg, which would say "1 kg = 1 kg".
+        quantity: holdsSomething(unit)
+          ? qty(unit.toBaseMilli, unit.baseCode)
+          : amount(quantityText(unit.toBaseMilli, MILLI_PER_BASE)!, unit.baseCode, false),
+      });
     return {
       unitLabel,
+      conversionText,
+      /** The same, for the units that need saying (not for g, kg, ml, l or pc). */
+      conversion: (unit: Unit) => (holdsSomething(unit) ? conversionText(unit) : null),
+      /** A unit in a wide list: "crate (24 pc)", but just "kg". */
+      unitOption: (unit: Unit) =>
+        holdsSomething(unit)
+          ? t('inventory.unit.withConversion', {
+              unit: unitLabel(unit.code),
+              quantity: qty(unit.toBaseMilli, unit.baseCode),
+            })
+          : unitLabel(unit.code),
       /** 28.35 kg, 950 g, 12 pc; `signed` puts a + on gains (variances, movements). */
       qty,
       /** In one unit when it fits exactly (1.5 dozen), else the way `qty` shows it. */

@@ -164,6 +164,9 @@ const ConsumptionPage = lazy(() =>
 const ValuationPage = lazy(() =>
   import('../portals/inventory/valuation-page').then((m) => ({ default: m.ValuationPage })),
 );
+const UnitsPage = lazy(() =>
+  import('../portals/inventory/units-page').then((m) => ({ default: m.UnitsPage })),
+);
 const DevicesPage = lazy(() =>
   import('../features/devices/devices-page').then((m) => ({ default: m.DevicesPage })),
 );
@@ -623,6 +626,7 @@ function inventoryRoutes(): RouteObject {
       { path: 'counts', element: <CountsPage /> },
       { path: 'counts/:countId', element: <CountSheetPage /> },
       { path: 'alerts', element: <AlertsPage /> },
+      { path: 'units', element: <UnitsPage /> },
       {
         path: 'consumption',
         element: (

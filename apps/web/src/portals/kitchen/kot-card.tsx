@@ -47,8 +47,8 @@ function bumpable(kot: Kot, item: KotItem): boolean {
  * One KOT on the board (wireframes §6): number, table or token, type and
  * age; captain and chef; the items (notes in capitals with a flag,
  * cancelled lines struck through); and one big button for the next step.
- * The text sits on the shared scale (docs/13): a card title, row titles for
- * the dishes, body for the rest. The button stays the kitchen's 56 px.
+ * The text uses the shared tokens (docs/13) at the board's own compact
+ * scale: a card title, row titles for the dishes, body for the rest.
  */
 export const KotCard = memo(function KotCard({
   kot,

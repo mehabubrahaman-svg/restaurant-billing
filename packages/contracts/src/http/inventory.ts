@@ -41,15 +41,45 @@ export type MovementType = z.infer<typeof MovementTypeSchema>;
 // ---- units ----------------------------------------------------------------------
 export const UnitSchema = z.object({
   id: z.string(),
-  /** g, kg, ml, l, pc, dozen, tray */
+  /** g, kg, ml, l, pc, dozen, tray; a custom unit's own name ("Crate"). */
   code: z.string(),
   name: z.string(),
   baseCode: BaseUnitSchema,
-  /** Milli base units in one of this unit: 1 kg = 1_000_000. */
+  /** Milli base units in one of this unit: 1 kg = 1_000_000, a crate of 24 pieces = 24_000. */
   toBaseMilli: z.number().int().positive(),
+  /** Made by the restaurant; the built-in units can't be changed. */
+  isCustom: z.boolean().default(false),
+  isActive: z.boolean().default(true),
+  /** A purchase order or receipt uses it, so its conversion can't change any more. */
+  conversionLocked: z.boolean().default(false),
+  version: Version.default(1),
 });
 export type Unit = z.infer<typeof UnitSchema>;
 export const UnitsResponseSchema = z.object({ data: z.array(UnitSchema) });
+export type UnitsResponse = z.infer<typeof UnitsResponseSchema>;
+
+/** Letters of any script, digits, spaces and ( ) / & -: it is shown as typed, everywhere. */
+export const UnitNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(30)
+  .regex(/^[\p{L}\p{N}][\p{L}\p{M}\p{N} ()/&-]*$/u);
+export const SaveUnitRequestSchema = z.object({
+  name: UnitNameSchema,
+  baseCode: BaseUnitSchema,
+  /** How much one of it holds. Pieces come whole: a multiple of 1000. */
+  toBaseMilli: PositiveMilli,
+});
+export type SaveUnitRequest = z.infer<typeof SaveUnitRequestSchema>;
+/** What it measures is fixed once made. `isActive: false` retires it. */
+export const UpdateUnitRequestSchema = z.object({
+  version: Version,
+  name: UnitNameSchema.optional(),
+  toBaseMilli: PositiveMilli.optional(),
+  isActive: z.boolean().optional(),
+});
+export type UpdateUnitRequest = z.infer<typeof UpdateUnitRequestSchema>;
 
 // ---- inventory items --------------------------------------------------------------
 export const InventoryItemSchema = z.object({

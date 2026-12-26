@@ -153,6 +153,27 @@ size, and a guest never sees the staff settings. `QrMenuPage` sets
 store; `index.html` seeds it from the `/qr/` path before the first paint),
 and the stylesheet pins that root to 1 rem times the text-size step.
 
+### The kitchen board has a scale of its own
+
+A kitchen reads tickets at a glance and wants many on one screen, so the KDS
+is more compact than the rest of the staff app, and it is sized by the
+**board's** width, not the window's (a sidebar takes room on a laptop and not
+on a paired KDS screen). `styles.css` redefines Tailwind's size variables
+under `data-scale="kds"`, so the board keeps using the same tokens and
+classes; `--kds-text` (a dish's name) is the one number to change.
+
+| Screen                         | Columns | Dish  | Headings, notes | Button |
+| ------------------------------ | ------- | ----- | --------------- | ------ |
+| Phone, 390 px                  | 1       | 13 px | 12              | 44     |
+| Tablet upright, 800 px         | 2       | 13    | 12              | 44     |
+| Tablet on its side, 1180 px    | 4       | 13    | 12              | 44     |
+| Laptop, 1912 px                | 4       | 13.7  | 12.7            | 44     |
+| Wall screen, 2560 px           | 4       | 15.3  | 14.2            | 44     |
+
+A kitchen that wants it larger picks **Large** in the user menu on that
+device. `e2e/tests/09-kitchen-scale-and-units.spec.ts` measures these sizes
+in a real browser. Dialogs open outside the board, at the normal scale.
+
 ### Text size per device
 
 On top of the fluid scale, staff pick **Default**, **Large** or **Extra
@@ -218,7 +239,8 @@ and the kitchen display (`portals/kitchen`). The KDS cards came down one step
 on the way: the card title is `titleMedium` (was 20 px bold), a dish is
 `titleSmall` (was 18), its add-ons `bodyMedium` (was 16), the quantity
 `titleMedium` (was 20), the age `labelLarge` (was 18). The one big button
-stays 56 px (`size="kds"`): the kitchen hits it while cooking. Under 640 px
+was 56 px (`size="kds"`) then; since 2026-12-25 the board has its own scale
+(§4) and it is 44 px. Under 640 px
 the captain floor's header buttons (takeaway, delivery, bookings, sound) and
 the order pad's move, merge and cancel show only their icons, with the label
 kept for screen readers (`max-sm:sr-only`), so a phone's header stays one

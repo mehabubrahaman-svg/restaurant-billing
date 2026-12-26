@@ -198,145 +198,157 @@ export function KdsBoard({ portal }: { portal: Portal }) {
   );
 
   return (
+    // The board sizes its text and columns by its own width (`data-scale="kds"` in styles.css).
     <div
-      data-theme={forceDark ? 'dark' : undefined}
       className={cn(
-        'flex flex-col gap-3 bg-background text-foreground',
-        fullScreen ? 'lg:min-h-0 lg:flex-1' : 'rounded-2xl p-3 lg:h-[calc(100dvh-11rem)]',
+        '@container flex flex-col',
+        fullScreen ? 'lg:min-h-0 lg:flex-1' : 'lg:h-[calc(100dvh-11rem)]',
       )}
     >
-      <title>{`${t(portal.titleKey)} · ${t('app.name')}`}</title>
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-surface px-3 py-2">
-        <h1 className={cn(TYPO.titleMedium, 'tracking-wide uppercase')}>{t('kds.title')}</h1>
-        <label className="flex items-center gap-2">
-          <span className={TYPO.labelMedium}>{t('kds.station')}</span>
-          <Select
-            value={station ?? 'all'}
-            className="w-48"
-            onChange={(e) => {
-              const value = e.target.value;
-              writeStorage(STORAGE_KEYS.kdsStation, value);
-              setStation(value === 'all' ? null : value);
-            }}
+      <div
+        data-scale="kds"
+        data-theme={forceDark ? 'dark' : undefined}
+        className={cn(
+          'flex min-h-0 flex-1 flex-col gap-3 bg-background text-foreground',
+          !fullScreen && 'rounded-2xl p-3',
+        )}
+      >
+        <title>{`${t(portal.titleKey)} · ${t('app.name')}`}</title>
+        <header className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-surface px-3 py-2">
+          <h1 className={cn(TYPO.titleMedium, 'tracking-wide uppercase')}>{t('kds.title')}</h1>
+          <label className="flex items-center gap-2">
+            <span className={TYPO.labelMedium}>{t('kds.station')}</span>
+            <Select
+              value={station ?? 'all'}
+              className="w-48"
+              onChange={(e) => {
+                const value = e.target.value;
+                writeStorage(STORAGE_KEYS.kdsStation, value);
+                setStation(value === 'all' ? null : value);
+              }}
+            >
+              <option value="all">{t('kds.allStations')}</option>
+              {stations.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </Select>
+          </label>
+          <dl
+            aria-label={t('kds.metrics.label')}
+            className={cn(TYPO.bodyMedium, 'flex flex-wrap items-center gap-x-4 gap-y-1')}
           >
-            <option value="all">{t('kds.allStations')}</option>
-            {stations.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </Select>
-        </label>
-        <dl
-          aria-label={t('kds.metrics.label')}
-          className={cn(TYPO.bodyMedium, 'flex flex-wrap items-center gap-x-4 gap-y-1')}
-        >
-          <div className="flex gap-1.5">
-            <dt className="text-muted-foreground">{t('kds.metrics.pending')}</dt>
-            <dd className={cn(TYPO.labelMedium, 'tabular-nums')}>
-              {format.number(m?.pending ?? list.length)}
-            </dd>
+            <div className="flex gap-1.5">
+              <dt className="text-muted-foreground">{t('kds.metrics.pending')}</dt>
+              <dd className={cn(TYPO.labelMedium, 'tabular-nums')}>
+                {format.number(m?.pending ?? list.length)}
+              </dd>
+            </div>
+            <div className="flex gap-1.5">
+              <dt className="text-muted-foreground">{t('kds.metrics.avg')}</dt>
+              <dd className={cn(TYPO.labelMedium, 'tabular-nums')}>
+                {m?.avgCookSeconds === null || m === undefined
+                  ? t('kds.metrics.none')
+                  : t('time.elapsedMinutes', { minutes: Math.round(m.avgCookSeconds / 60) })}
+              </dd>
+            </div>
+            <div
+              className={cn(
+                'flex items-center gap-1.5',
+                delayedCount > 0 && 'text-state-danger-fg',
+              )}
+            >
+              <dt className={cn(delayedCount === 0 && 'text-muted-foreground')}>
+                {t('kds.metrics.delayed')}
+              </dt>
+              <dd className={cn(TYPO.labelMedium, 'flex items-center gap-1 tabular-nums')}>
+                {format.number(delayedCount)}
+                {delayedCount > 0 && <TriangleAlert aria-hidden="true" className="size-4" />}
+              </dd>
+            </div>
+          </dl>
+          <div className="ms-auto flex flex-wrap items-center gap-3">
+            <time
+              dateTime={new Date(now).toISOString()}
+              className={cn(TYPO.titleLarge, 'tabular-nums')}
+            >
+              {format.dateTime(new Date(now).toISOString(), { timeStyle: 'short' })}
+            </time>
+            <SoundToggle />
+            {fullScreen && <ConnectionPill />}
           </div>
-          <div className="flex gap-1.5">
-            <dt className="text-muted-foreground">{t('kds.metrics.avg')}</dt>
-            <dd className={cn(TYPO.labelMedium, 'tabular-nums')}>
-              {m?.avgCookSeconds === null || m === undefined
-                ? t('kds.metrics.none')
-                : t('time.elapsedMinutes', { minutes: Math.round(m.avgCookSeconds / 60) })}
-            </dd>
-          </div>
-          <div
-            className={cn('flex items-center gap-1.5', delayedCount > 0 && 'text-state-danger-fg')}
-          >
-            <dt className={cn(delayedCount === 0 && 'text-muted-foreground')}>
-              {t('kds.metrics.delayed')}
-            </dt>
-            <dd className={cn(TYPO.labelMedium, 'flex items-center gap-1 tabular-nums')}>
-              {format.number(delayedCount)}
-              {delayedCount > 0 && <TriangleAlert aria-hidden="true" className="size-4" />}
-            </dd>
-          </div>
-        </dl>
-        <div className="ms-auto flex flex-wrap items-center gap-3">
-          <time
-            dateTime={new Date(now).toISOString()}
-            className={cn(TYPO.titleLarge, 'tabular-nums')}
-          >
-            {format.dateTime(new Date(now).toISOString(), { timeStyle: 'short' })}
-          </time>
-          <SoundToggle />
-          {fullScreen && <ConnectionPill />}
-        </div>
-      </header>
+        </header>
 
-      {kots.isError && (
-        <Alert tone="danger" role="alert">
-          <p>{errorMessage(kots.error)}</p>
-          <Button variant="outline" className="mt-2" onClick={() => void kots.refetch()}>
-            {t('common.retry')}
-          </Button>
-        </Alert>
-      )}
-      {kots.isPending ? (
-        <Spinner label={t('common.loading')} className="py-6" />
-      ) : (
-        <div className="grid min-h-0 flex-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
-          {columns.map((col) => {
-            const chip = COLUMN_CHIP[col.status]!;
-            const Icon = CHIP_LOOKS[chip].icon;
-            const headingId = `kds-col-${col.status}`;
-            return (
-              <section
-                key={col.status}
-                aria-labelledby={headingId}
-                data-column={col.status}
-                className="flex min-h-0 flex-col rounded-xl border bg-muted/40"
-              >
-                <h2
-                  id={headingId}
-                  className={cn(
-                    TYPO.titleSmall,
-                    'flex items-center gap-2 border-b px-3 py-2 uppercase',
-                  )}
+        {kots.isError && (
+          <Alert tone="danger" role="alert">
+            <p>{errorMessage(kots.error)}</p>
+            <Button variant="outline" className="mt-2" onClick={() => void kots.refetch()}>
+              {t('common.retry')}
+            </Button>
+          </Alert>
+        )}
+        {kots.isPending ? (
+          <Spinner label={t('common.loading')} className="py-6" />
+        ) : (
+          <div className="grid min-h-0 flex-1 gap-3 lg:auto-rows-fr @xl:grid-cols-2 @[52rem]:grid-cols-4">
+            {columns.map((col) => {
+              const chip = COLUMN_CHIP[col.status]!;
+              const Icon = CHIP_LOOKS[chip].icon;
+              const headingId = `kds-col-${col.status}`;
+              return (
+                <section
+                  key={col.status}
+                  aria-labelledby={headingId}
+                  data-column={col.status}
+                  className="flex min-h-0 flex-col rounded-xl border bg-muted/40"
                 >
-                  <Icon aria-hidden="true" className="size-5" />
-                  {t('kds.column', {
-                    status: t(`state.kot.${chip}`),
-                    count: col.kots.length,
-                  })}
-                </h2>
-                <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-2">
-                  {col.kots.length === 0 ? (
-                    <p className={cn(TYPO.bodyMedium, 'p-3 text-center text-muted-foreground')}>
-                      {t('kds.empty')}
-                    </p>
-                  ) : (
-                    col.kots.map((kot) => (
-                      <KotCard
-                        key={kot.id}
-                        kot={kot}
-                        now={now}
-                        urgency={kotUrgency(kot, now, delayed.has(kot.id))}
-                        next={col.next}
-                        fresh={freshIds.has(kot.id)}
-                        canAct={canAct}
-                        canAssign={canAssign && col.status !== 'READY'}
-                        busy={busy.has(kot.id)}
-                        onAdvance={onAdvance}
-                        onBump={onBump}
-                        onAssign={onAssign}
-                      />
-                    ))
-                  )}
-                </div>
-              </section>
-            );
-          })}
-        </div>
-      )}
-      {assignFor !== null && (
-        <AssignChefDialog kot={assignFor} onClose={() => setAssignFor(null)} />
-      )}
+                  <h2
+                    id={headingId}
+                    className={cn(
+                      TYPO.labelMedium,
+                      'flex items-center gap-2 border-b px-3 py-2 uppercase',
+                    )}
+                  >
+                    <Icon aria-hidden="true" className="size-4" />
+                    {t('kds.column', {
+                      status: t(`state.kot.${chip}`),
+                      count: col.kots.length,
+                    })}
+                  </h2>
+                  <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-2">
+                    {col.kots.length === 0 ? (
+                      <p className={cn(TYPO.bodyMedium, 'p-3 text-center text-muted-foreground')}>
+                        {t('kds.empty')}
+                      </p>
+                    ) : (
+                      col.kots.map((kot) => (
+                        <KotCard
+                          key={kot.id}
+                          kot={kot}
+                          now={now}
+                          urgency={kotUrgency(kot, now, delayed.has(kot.id))}
+                          next={col.next}
+                          fresh={freshIds.has(kot.id)}
+                          canAct={canAct}
+                          canAssign={canAssign && col.status !== 'READY'}
+                          busy={busy.has(kot.id)}
+                          onAdvance={onAdvance}
+                          onBump={onBump}
+                          onAssign={onAssign}
+                        />
+                      ))
+                    )}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        )}
+        {assignFor !== null && (
+          <AssignChefDialog kot={assignFor} onClose={() => setAssignFor(null)} />
+        )}
+      </div>
     </div>
   );
 }

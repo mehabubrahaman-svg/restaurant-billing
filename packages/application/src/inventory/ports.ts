@@ -19,6 +19,24 @@ export interface UnitRecord {
   name: string;
   baseCode: BaseUnit;
   toBaseMilli: number;
+  /** Made by the restaurant (migration 0024); its code is its name. */
+  isCustom: boolean;
+  isActive: boolean;
+  version: number;
+}
+
+/** A unit as the API shows it. */
+export interface UnitView extends UnitRecord {
+  /** A purchase order or receipt was written in it, so its conversion can't change. */
+  conversionLocked: boolean;
+}
+
+/** What still needs a unit. */
+export interface UnitUses {
+  /** Active items bought in it. */
+  items: number;
+  /** Lines of purchase orders still to be received, and of draft receipts. */
+  openLines: number;
 }
 
 export interface InventoryItemRecord {
@@ -96,8 +114,15 @@ export interface SoldLine {
 }
 
 export interface InventoryRepository {
+  /** Every unit, retired ones too, per kind and smallest first. */
   units(): UnitRecord[];
   unit(id: string): UnitRecord | undefined;
+  insertUnit(record: UnitRecord): void;
+  /** Version-checked. */
+  updateUnit(record: UnitRecord): void;
+  unitUses(id: string): UnitUses;
+  /** Units a purchase order or receipt was ever written in. */
+  unitsOnDocuments(): ReadonlySet<string>;
 
   item(id: string): InventoryItemRecord | undefined;
   itemBySku(sku: string): InventoryItemRecord | undefined;

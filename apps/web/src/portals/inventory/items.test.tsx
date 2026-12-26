@@ -173,6 +173,156 @@ describe('Stock items', () => {
     expect(await screen.findByText('Basmati rice saved.')).toBeInTheDocument();
   });
 
+  it('says what a dozen holds, and adds a unit of its own while adding an item', async () => {
+    let units = UNITS;
+    const fetchMock = hub({
+      'GET /units': () => json({ data: units }),
+      'POST /units': ({ body }) => {
+        const { name, toBaseMilli } = body as { name: string; toBaseMilli: number };
+        if (name === 'Dozen') return problem(409, 'UNIT_NAME_TAKEN');
+        const crate = {
+          ...UNITS.find((u) => u.code === 'pc')!,
+          id: '1f000000-0000-4000-8000-000000000001',
+          code: name,
+          name,
+          toBaseMilli,
+          isCustom: true,
+        };
+        units = [...UNITS, crate];
+        return json(crate, 201);
+      },
+      'POST /inventory-items': ({ body }) =>
+        json(makeInventoryItem({ ...(body as object), id: RICE, qtyMilli: 0 }), 201),
+    });
+    renderApp('/inventory');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add item' });
+    fireEvent.change(within(dialog).getByLabelText(/^SKU/), { target: { value: 'cola' } });
+    fireEvent.change(within(dialog).getByLabelText(/^Name \(English\)/), {
+      target: { value: 'Cola 300 ml' },
+    });
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Pieces' }));
+    const boughtIn = within(dialog).getByLabelText('Bought in');
+    expect(
+      within(boughtIn)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Same as above', 'dozen (12 pc)', 'tray (30 pc)']);
+    fireEvent.change(boughtIn, { target: { value: 'unit-tray' } });
+    expect(boughtIn).toHaveAccessibleDescription(expect.stringContaining('1 tray = 30 pc.'));
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add a unit' }));
+    const add = await screen.findByRole('dialog', { name: 'Add a unit' });
+    // The item is counted in pieces, so there is no kind to choose.
+    expect(within(add).queryByRole('radio')).toBeNull();
+    fireEvent.click(within(add).getByRole('button', { name: 'Save' }));
+    expect(await within(add).findByText('Enter how much one holds, more than 0.')).toBeVisible();
+    fireEvent.change(within(add).getByLabelText(/^Unit name/), { target: { value: 'Dozen' } });
+    const holds = within(add).getByLabelText(/^How much is in 1 Dozen\?/);
+    fireEvent.change(holds, { target: { value: '1.5' } });
+    fireEvent.click(within(add).getByRole('button', { name: 'Save' }));
+    expect(await within(add).findByText('Enter a whole number of pieces.')).toBeVisible();
+
+    // 2 dozen are 24 pieces; the name is taken, so it gets another.
+    fireEvent.change(holds, { target: { value: '2' } });
+    fireEvent.change(within(add).getByLabelText(/^Unit for How much/), {
+      target: { value: 'unit-dozen' },
+    });
+    expect(within(add).getByText('= 24 pc')).toBeInTheDocument();
+    await expectNoAxeViolations();
+    fireEvent.click(within(add).getByRole('button', { name: 'Save' }));
+    expect(await within(add).findByText(/There is already a unit with this name/)).toBeVisible();
+    fireEvent.change(within(add).getByLabelText(/^Unit name/), { target: { value: 'Crate' } });
+    fireEvent.click(within(add).getByRole('button', { name: 'Save' }));
+
+    // Back on the item, with the new unit chosen and usable for its levels.
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add a unit' })).toBeNull());
+    expect(bodiesOf(fetchMock, 'POST', '/units').at(-1)).toEqual({
+      name: 'Crate',
+      baseCode: 'pc',
+      toBaseMilli: 24_000,
+    });
+    expect(within(dialog).getByLabelText('Bought in')).toHaveDisplayValue('Crate (24 pc)');
+    fireEvent.change(within(dialog).getByLabelText('Unit for Reorder level'), {
+      target: { value: '1f000000-0000-4000-8000-000000000001' },
+    });
+    expect(within(dialog).getByText('1 Crate = 24 pc')).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText('Reorder level'), { target: { value: '2' } });
+    expect(within(dialog).getByText('= 48 pc')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(bodiesOf(fetchMock, 'POST', '/inventory-items').at(-1)).toMatchObject({
+      baseUnit: 'pc',
+      purchaseUnitId: '1f000000-0000-4000-8000-000000000001',
+      reorderLevelMilli: 48_000,
+    });
+  });
+
+  it('Esc in the unit dialog closes only that one, and the item keeps what was typed', async () => {
+    hub();
+    renderApp('/inventory');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add item' });
+    fireEvent.change(within(dialog).getByLabelText(/^SKU/), { target: { value: 'COLA' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add a unit' }));
+    await screen.findByRole('dialog', { name: 'Add a unit' });
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add a unit' })).toBeNull());
+    expect(within(dialog).getByLabelText(/^SKU/)).toHaveValue('COLA');
+  });
+
+  it('lists every unit with what it holds; only the restaurant’s own can change', async () => {
+    const pc = UNITS.find((u) => u.code === 'pc')!;
+    const g = UNITS.find((u) => u.code === 'g')!;
+    let sack = { ...g, id: 'sack', code: 'Sack', name: 'Sack', toBaseMilli: 50 * KG };
+    sack = { ...sack, isCustom: true };
+    const crate = {
+      ...pc,
+      id: 'crate',
+      code: 'Crate',
+      name: 'Crate',
+      toBaseMilli: 24_000,
+      isCustom: true,
+      conversionLocked: true,
+    };
+    const fetchMock = hub({
+      'GET /units': () => json({ data: [...UNITS, sack, crate] }),
+      'PATCH /units/sack': ({ body }) => {
+        sack = { ...sack, ...(body as object), version: 2 };
+        return json(sack);
+      },
+      'PATCH /units/crate': () => problem(409, 'UNIT_IN_USE'),
+    });
+    renderApp('/inventory/units');
+    const table = await screen.findByRole('table', { name: 'Units' });
+    const row = (text: string) => within(table).getByText(text).closest('tr')!;
+    expect(row('dozen')).toHaveTextContent('1 dozen = 12 pc');
+    expect(row('kg')).toHaveTextContent('1 kg = 1,000 g');
+    expect(row('Sack')).toHaveTextContent('1 Sack = 50 kg');
+    expect(within(row('dozen')).queryByRole('button')).toBeNull();
+    await expectNoAxeViolations();
+
+    // The sack was never bought in yet: 50 kg can be put right.
+    fireEvent.click(within(row('Sack')).getByRole('button', { name: 'Edit unit Sack' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Edit unit Sack' });
+    const holds = within(dialog).getByLabelText(/^How much is in 1 Sack\?/);
+    expect(holds).toHaveValue('50');
+    fireEvent.change(holds, { target: { value: '25' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(bodiesOf(fetchMock, 'PATCH', '/units/sack')).toEqual([
+      { version: 1, name: 'Sack', toBaseMilli: 25 * KG },
+    ]);
+
+    // Crates are on a purchase: renaming is fine, what they hold is not.
+    fireEvent.click(within(table).getByRole('button', { name: 'Edit unit Crate' }));
+    dialog = await screen.findByRole('dialog', { name: 'Edit unit Crate' });
+    expect(within(dialog).getByText(/Purchases were already written in this unit/)).toBeVisible();
+    expect(within(dialog).queryByLabelText(/^How much/)).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Retire' }));
+    expect(await within(dialog).findByText(/Stock items are bought in this unit/)).toBeVisible();
+  });
+
   it('edits an item whose stock has moved: the base unit is fixed, retiring may be refused', async () => {
     const fetchMock = hub({
       'GET /stock/movements': () => json({ data: [makeMovement()], nextCursor: null }),
@@ -297,6 +447,7 @@ describe('Stock items', () => {
       '/inventory',
       '/inventory/counts',
       '/inventory/alerts',
+      '/inventory/units',
     ]);
   });
 

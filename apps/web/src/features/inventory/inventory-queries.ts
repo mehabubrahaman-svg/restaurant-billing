@@ -1,4 +1,10 @@
-import type { InventoryItem, StockAlerts, StockCount } from '@restroos/contracts';
+import type {
+  InventoryItem,
+  StockAlerts,
+  StockCount,
+  Unit,
+  UnitsResponse,
+} from '@restroos/contracts';
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -7,11 +13,13 @@ import {
 } from '@tanstack/react-query';
 import { api, type StockMovementsFilter } from '../../api/endpoints';
 import { usePermission } from '../auth/permissions';
+import { PURCHASING_KEYS } from '../purchasing/purchasing-queries';
 import { REPORT_KEYS } from '../reports/report-queries';
 
 export const INVENTORY_KEYS = {
   all: ['inventory'],
   units: ['inventory', 'units'],
+  allUnits: ['inventory', 'units', 'all'],
   items: (includeRetired: boolean) => ['inventory', 'items', includeRetired] as const,
   item: (id: string) => ['inventory', 'item', id] as const,
   movements: (filter: StockMovementsFilter) => ['inventory', 'movements', filter] as const,
@@ -27,9 +35,30 @@ export const INVENTORY_KEYS = {
 /** Movements per page of an item's history. */
 export const MOVEMENTS_PAGE = 50;
 
-/** g, kg, ml, l, pc, dozen, tray: seeded reference data that rarely changes. */
+/** The units to count in: the seven built in and the restaurant's own (retired ones left out). */
 export const useUnits = () =>
-  useQuery({ queryKey: INVENTORY_KEYS.units, queryFn: api.inventory.units, staleTime: Infinity });
+  useQuery({
+    queryKey: INVENTORY_KEYS.units,
+    queryFn: () => api.inventory.units(),
+    staleTime: 60_000,
+  });
+
+/** With the retired ones, for the Units page. */
+export const useAllUnits = () =>
+  useQuery({ queryKey: INVENTORY_KEYS.allUnits, queryFn: () => api.inventory.units(true) });
+
+/** Puts a unit the Hub just saved into every list of units, so it can be picked at once. */
+export function storeUnit(client: QueryClient, unit: Unit): void {
+  client.setQueryData<UnitsResponse>(INVENTORY_KEYS.units, (held) =>
+    held === undefined
+      ? held
+      : {
+          data: [...held.data.filter((u) => u.id !== unit.id), ...(unit.isActive ? [unit] : [])],
+        },
+  );
+  void client.invalidateQueries({ queryKey: INVENTORY_KEYS.units });
+  void client.invalidateQueries({ queryKey: PURCHASING_KEYS.units });
+}
 
 /** `enabled: false` for screens that only use the list to show translated names. */
 export const useInventoryItems = (includeRetired = false, enabled = true) =>

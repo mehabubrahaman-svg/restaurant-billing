@@ -1,6 +1,7 @@
 import type { InventoryItem, Unit } from '@restroos/contracts';
 import { Button, Field, Input, Plus, Select, Trash } from '@restroos/ui';
 import { useTranslation } from 'react-i18next';
+import { useStockFormat } from '../../features/inventory/use-stock-format';
 import { PriceField } from '../../features/menu/price-field';
 import {
   defaultUnitId,
@@ -55,6 +56,12 @@ export function LinesEditor({
   const quantity = useQuantity();
   const rate = useTaxRate();
   const unitLabel = useUnitLabel();
+  const stock = useStockFormat();
+  /** "1 crate = 24 pc" under a unit that needs saying. */
+  const conversionOf = (unitId: string) => {
+    const unit = units.find((u) => u.id === unitId);
+    return unit === undefined ? undefined : (stock.conversion(unit) ?? undefined);
+  };
   const update = (key: string, patch: Partial<LineRow>) =>
     onChange(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const sortedItems = [...items].sort((a, b) => a.name.localeCompare(b.name));
@@ -146,9 +153,19 @@ export function LinesEditor({
                     <span className="flex min-h-touch items-center">
                       {unitLabel(poLine.unitCode)}
                     </span>
+                    {conversionOf(row.unitId) !== undefined && (
+                      <span className="text-sm text-muted-foreground">
+                        {conversionOf(row.unitId)}
+                      </span>
+                    )}
                   </div>
                 ) : (
-                  <Field label={t('purchase.lines.unit')} required error={err('unit')}>
+                  <Field
+                    label={t('purchase.lines.unit')}
+                    required
+                    error={err('unit')}
+                    hint={conversionOf(row.unitId)}
+                  >
                     {(p) => (
                       <Select
                         {...p}

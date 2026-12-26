@@ -562,6 +562,8 @@ export class PurchasingService {
     if (!item.isActive) throw new DomainError('VALIDATION_FAILED', `${item.name} is retired`);
     const unit = this.d.inventory.unit(unitId);
     if (!unit) throw new DomainError('NOT_FOUND', 'unit not found');
+    if (!unit.isActive)
+      throw new DomainError('VALIDATION_FAILED', `the unit ${unit.name} is retired`);
     if (unit.baseCode !== item.baseUnit) {
       throw new DomainError(
         'UNIT_MISMATCH',

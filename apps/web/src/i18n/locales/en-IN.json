@@ -1181,6 +1181,9 @@
     "recipeExists": "This dish (or this size of it) already has a recipe. Reload and edit that one.",
     "stockAlreadyMoved": "An item here has already been received, so its opening stock can’t be entered. Use an adjustment or a stock count instead.",
     "unitMismatch": "That unit measures something else (kg for an item kept in pieces). Pick a unit of the same kind.",
+    "unitNameTaken": "There is already a unit with this name. If the size is different, name it apart, e.g. Box 24.",
+    "unitConversionLocked": "Purchase orders or receipts were written in this unit, so what it holds can’t change. Add a new unit for the new size.",
+    "unitInUse": "Stock items are bought in this unit, or an open purchase uses it. Change those first.",
     "ingredientInUse": "This item is used in a recipe or an add-on. Take it out of those before retiring it.",
     "categoryHasItems": "This category still has active items. Move or retire them first.",
     "addonGroupInvalid": "Check the choice limits: the minimum cannot be more than the maximum, and the maximum cannot be more than the number of add-ons.",
@@ -3467,6 +3470,34 @@
       "dozen": "dozen",
       "tray": "tray"
     },
+    "unit": {
+      "title": "Units",
+      "description": "What stock is bought and counted in, and how much each unit holds. Add your own: a crate, a packet, a sack.",
+      "add": "Add a unit",
+      "editNamed": "Edit unit {name}",
+      "unit": "Unit",
+      "conversionColumn": "Holds",
+      "builtIn": "Built in",
+      "isBase": "Stock is kept in this unit",
+      "name": "Unit name",
+      "nameHint": "As staff will see it, e.g. Crate. If sizes differ, name them apart: Box 12 and Box 24.",
+      "measures": "What is it for?",
+      "holds": "How much does one hold?",
+      "holdsNamed": "How much is in 1 {name}?",
+      "holdsHint": "For example 24 pieces, or 50 kg.",
+      "locked": "Purchases were already written in this unit, so this can’t change. For a new size, add a new unit.",
+      "conversion": "{one} {unit} = {quantity}",
+      "withConversion": "{unit} ({quantity})",
+      "equals": "= {quantity}",
+      "saved": "Unit {name} saved.",
+      "retired": "Unit {name} retired.",
+      "restored": "Unit {name} restored.",
+      "errors": {
+        "name": "Up to 30 letters and digits; spaces and ( ) / & - are fine.",
+        "holds": "Enter how much one holds, more than 0.",
+        "wholePieces": "Enter a whole number of pieces."
+      }
+    },
     "baseUnits": {
       "g": "Weight (g)",
       "ml": "Volume (ml)",
@@ -3481,6 +3512,7 @@
     "tabs": {
       "items": "Items",
       "stock": "Stock in & out",
+      "units": "Units",
       "counts": "Counts",
       "alerts": "Alerts",
       "consumption": "Consumption",

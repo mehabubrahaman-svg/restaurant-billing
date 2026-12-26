@@ -1,7 +1,9 @@
 import type { Unit } from '@restroos/contracts';
 import { describe, expect, it } from 'vitest';
 import {
+  baseUnitOf,
   costUnitOf,
+  holdsSomething,
   knownUnits,
   parseQuantity,
   percentText,
@@ -14,11 +16,18 @@ import {
 } from './quantity';
 
 const KG = 1_000_000;
+const unit = (code: string, baseCode: Unit['baseCode'], toBaseMilli: number): Unit => ({
+  ...baseUnitOf(baseCode),
+  id: `unit-${code}`,
+  code,
+  name: code,
+  toBaseMilli,
+});
 const UNITS: Unit[] = [
-  { id: 'unit-kg', code: 'kg', name: 'Kilogram', baseCode: 'g', toBaseMilli: KG },
-  { id: 'unit-g', code: 'g', name: 'Gram', baseCode: 'g', toBaseMilli: 1000 },
-  { id: 'unit-pc', code: 'pc', name: 'Piece', baseCode: 'pc', toBaseMilli: 1000 },
-  { id: 'unit-dozen', code: 'dozen', name: 'Dozen', baseCode: 'pc', toBaseMilli: 12_000 },
+  unit('kg', 'g', KG),
+  unit('g', 'g', 1000),
+  unit('pc', 'pc', 1000),
+  unit('dozen', 'pc', 12_000),
 ];
 
 describe('parseQuantity', () => {
@@ -93,6 +102,18 @@ describe('units', () => {
     expect(preferredUnit({ baseUnit: 'pc', purchaseUnitId: null }, UNITS).code).toBe('pc');
     // A purchase unit of another kind is ignored.
     expect(preferredUnit({ baseUnit: 'pc', purchaseUnitId: 'unit-kg' }, UNITS).code).toBe('pc');
+  });
+
+  it('keeps the base unit apart from a custom one that also holds a single piece', () => {
+    const bottle: Unit = { ...unit('Bottle', 'pc', 1000), isCustom: true };
+    const units = [bottle, ...UNITS];
+    expect(unitsFor('pc', units).map((u) => u.code)).toEqual(['pc', 'Bottle', 'dozen']);
+    expect(preferredUnit({ baseUnit: 'pc', purchaseUnitId: null }, units).code).toBe('pc');
+    expect(preferredUnit({ baseUnit: 'pc', purchaseUnitId: 'unit-Bottle' }, units)).toBe(bottle);
+    expect(knownUnits([bottle]).map((u) => u.code)).toEqual(['Bottle', 'g', 'ml', 'pc']);
+    expect(
+      ['g', 'kg', 'ml', 'l', 'pc', 'dozen', 'Bottle'].filter((code) => holdsSomething({ code })),
+    ).toEqual(['dozen', 'Bottle']);
   });
 
   it('always knows the three base units', () => {

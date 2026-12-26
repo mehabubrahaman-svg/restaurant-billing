@@ -146,6 +146,12 @@ bill / record payment · Esc close.
   modes against the terminals' settlements, cancellations and voids, and
   each cashier's variance. Print it and download the CSV.
 - **86 a dish**: Kitchen availability, so captains can't order it.
+- **Units** (Stock → Units): what goods are bought and counted in, and how
+  much each holds. Add your own with **Add a unit**, for example Crate = 24
+  pieces or Sack = 50 kg; you can also do it from **Bought in** while adding
+  a stock item. When sizes differ, make two units (Box 12, Box 24). Check
+  the size before the first purchase: once one is written in the unit, what
+  it holds can't change.
 - **Guest ratings** (Admin → Ratings): read every rating. For each dish
   rating, **Count** it (it adds to the dish's stars on the QR menu) or
   **Leave out** (a complaint for the kitchen, not for the menu). **Captains

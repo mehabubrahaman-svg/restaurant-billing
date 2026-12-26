@@ -7,12 +7,14 @@ import {
   PostStockCountRequestSchema,
   SaveInventoryItemRequestSchema,
   SaveRecipeRequestSchema,
+  SaveUnitRequestSchema,
   SaveStockCountLinesRequestSchema,
   SetAddonIngredientsRequestSchema,
   StockMovementsQuerySchema,
   StockReceiptRequestSchema,
   UpdateInventoryItemRequestSchema,
   UpdateRecipeRequestSchema,
+  UpdateUnitRequestSchema,
   WastageRequestSchema,
   type AddonIngredients,
   type ConsumptionReport,
@@ -25,6 +27,8 @@ import {
   type StockCount,
   type StockEntryResponse,
   type StockMovementsResponse,
+  type Unit,
+  type UnitsResponse,
 } from '@restroos/contracts';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -34,6 +38,8 @@ import { HttpProblem } from '../problem';
 import { checkRange, sendWorkbook } from './reports';
 
 const IdParams = z.object({ id: z.uuid() });
+/** Built-in units have ids like unit-kg. */
+const UnitParams = z.object({ id: z.string().min(1).max(40) });
 const ItemsQuery = z.object({ includeRetired: z.enum(['true', 'false']).default('false') });
 const RecipesQuery = z.object({ menuItemId: z.uuid().optional() });
 const DateString = CalendarDateSchema;
@@ -53,7 +59,26 @@ export async function inventoryRoutes(app: FastifyInstance, { cradle }: { cradle
   const branchOf = (r: FastifyRequest) => r.principal!.branchId;
 
   // The recipe editor needs the units too, for a menu manager without stock access.
-  app.get('/units', { config: RECIPE_VIEW }, async () => ({ data: inventory.units() }));
+  app.get('/units', { config: RECIPE_VIEW }, async (request): Promise<UnitsResponse> => {
+    const { includeRetired } = ItemsQuery.parse(request.query);
+    return { data: inventory.units(includeRetired === 'true') };
+  });
+  // The restaurant's own units and what each holds: a crate = 24 pieces.
+  app.post('/units', { config: MANAGE }, async (request, reply): Promise<Unit> => {
+    const unit = inventory.createUnit(
+      SaveUnitRequestSchema.parse(request.body),
+      commandContext(request),
+    );
+    reply.status(201);
+    return unit;
+  });
+  app.patch('/units/:id', { config: MANAGE }, async (request): Promise<Unit> =>
+    inventory.updateUnit(
+      UnitParams.parse(request.params).id,
+      UpdateUnitRequestSchema.parse(request.body),
+      commandContext(request),
+    ),
+  );
 
   // ---- items -------------------------------------------------------------------
   app.get(

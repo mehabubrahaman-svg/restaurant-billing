@@ -89,6 +89,12 @@ export const ERROR_STATUS = {
   STOCK_ALREADY_MOVED: 409,
   /** The unit measures something else (kg for an item kept in pieces). */
   UNIT_MISMATCH: 422,
+  /** Another unit (built in, custom or retired) already has this name. */
+  UNIT_NAME_TAKEN: 409,
+  /** A purchase order or receipt was written in the unit: its conversion is part of that record. */
+  UNIT_CONVERSION_LOCKED: 409,
+  /** Items are bought in the unit, or an open purchase uses it: change those before retiring it. */
+  UNIT_IN_USE: 409,
   /** Another vendor already has this code. */
   VENDOR_CODE_TAKEN: 409,
   /** Another account already has this code. */

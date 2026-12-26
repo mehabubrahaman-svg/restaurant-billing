@@ -46,8 +46,9 @@ import {
 } from '../../features/inventory/quantity';
 import {
   byCategory,
-  useItemName,
+  Converted,
   type QuantityDraft,
+  useItemName,
 } from '../../features/inventory/stock-controls';
 import { useStockFormat } from '../../features/inventory/use-stock-format';
 import { useDayFormat } from '../../features/reports/use-day-format';
@@ -416,45 +417,48 @@ function CountSheet({
                     </Td>
                     <Td>
                       {editable ? (
-                        <div className="flex max-w-72 min-w-44 gap-2">
-                          <Input
-                            aria-label={t('inventory.counts.countedFor', { name: label })}
-                            aria-invalid={invalid.has(line.inventoryItemId) ? true : undefined}
-                            inputMode="decimal"
-                            autoComplete="off"
-                            className="min-w-0 flex-1 tabular-nums"
-                            value={value.text}
-                            onChange={(e) =>
-                              setEdits((m) =>
-                                new Map(m).set(line.inventoryItemId, {
-                                  ...value,
-                                  text: e.target.value,
-                                }),
-                              )
-                            }
-                          />
-                          {choices.length > 1 && (
-                            <Select
-                              aria-label={t('inventory.fields.unitOf', { field: label })}
-                              className="w-24 shrink-0"
-                              value={value.unitId}
+                        <>
+                          <div className="flex max-w-72 min-w-44 gap-2">
+                            <Input
+                              aria-label={t('inventory.counts.countedFor', { name: label })}
+                              aria-invalid={invalid.has(line.inventoryItemId) ? true : undefined}
+                              inputMode="decimal"
+                              autoComplete="off"
+                              className="min-w-0 flex-1 tabular-nums"
+                              value={value.text}
                               onChange={(e) =>
                                 setEdits((m) =>
                                   new Map(m).set(line.inventoryItemId, {
                                     ...value,
-                                    unitId: e.target.value,
+                                    text: e.target.value,
                                   }),
                                 )
                               }
-                            >
-                              {choices.map((u) => (
-                                <option key={u.id} value={u.id}>
-                                  {stock.unitLabel(u.code)}
-                                </option>
-                              ))}
-                            </Select>
-                          )}
-                        </div>
+                            />
+                            {choices.length > 1 && (
+                              <Select
+                                aria-label={t('inventory.fields.unitOf', { field: label })}
+                                className="w-24 shrink-0"
+                                value={value.unitId}
+                                onChange={(e) =>
+                                  setEdits((m) =>
+                                    new Map(m).set(line.inventoryItemId, {
+                                      ...value,
+                                      unitId: e.target.value,
+                                    }),
+                                  )
+                                }
+                              >
+                                {choices.map((u) => (
+                                  <option key={u.id} value={u.id}>
+                                    {stock.unitLabel(u.code)}
+                                  </option>
+                                ))}
+                              </Select>
+                            )}
+                          </div>
+                          <Converted text={value.text} unit={unit} className="mt-1 block" />
+                        </>
                       ) : line.countedQtyMilli === null ? (
                         <span className="text-muted-foreground">
                           {t('inventory.counts.notCounted')}

@@ -16,6 +16,8 @@ import type {
   RecipeRecord,
   RecipeView,
   StockCountView,
+  UnitRecord,
+  UnitView,
 } from './ports';
 import { addDays, StockLedger, type MovementContext } from './stock-ledger';
 
@@ -68,8 +70,125 @@ export class InventoryService {
     this.ledger = new StockLedger({ inventory: d.inventory, ids: d.ids });
   }
 
-  units() {
-    return this.d.inventory.units();
+  // ---- units --------------------------------------------------------------------
+  units(includeRetired = false): UnitView[] {
+    const locked = this.d.inventory.unitsOnDocuments();
+    return this.d.inventory
+      .units()
+      .filter((u) => includeRetired || u.isActive)
+      .map((u) => ({ ...u, conversionLocked: locked.has(u.id) }));
+  }
+
+  /** A unit of the restaurant's own: "Crate" = 24 pieces. */
+  createUnit(
+    input: { name: string; baseCode: BaseUnit; toBaseMilli: number },
+    ctx: CommandContext,
+  ): UnitView {
+    return this.write(ctx, (scope, now) => {
+      const record: UnitRecord = {
+        id: this.d.ids.next(),
+        code: input.name,
+        name: input.name,
+        baseCode: input.baseCode,
+        toBaseMilli: input.toBaseMilli,
+        isCustom: true,
+        isActive: true,
+        version: 1,
+      };
+      this.assertUnit(record);
+      this.d.inventory.insertUnit(record);
+      this.logUnit(scope, 'create', record, undefined, now);
+      return this.unitView(record.id);
+    });
+  }
+
+  /**
+   * Renames a custom unit, corrects its conversion or retires it. The
+   * conversion is fixed once a purchase order or receipt was written in the
+   * unit: those keep "3 crates", which must go on meaning what was delivered.
+   */
+  updateUnit(
+    id: string,
+    patch: Patch<{ name: string; toBaseMilli: number; isActive: boolean }> & { version: number },
+    ctx: CommandContext,
+  ): UnitView {
+    return this.write(ctx, (scope, now) => {
+      const current = this.d.inventory.unit(id);
+      if (!current) throw new DomainError('NOT_FOUND', 'unit not found');
+      if (!current.isCustom)
+        throw new DomainError('VALIDATION_FAILED', `${current.name} is built in and can’t change`);
+      if (current.version !== patch.version)
+        throw new DomainError('VERSION_CONFLICT', 'this unit changed; reload and try again');
+      const name = patch.name ?? current.name;
+      const next: UnitRecord = {
+        ...current,
+        code: name,
+        name,
+        toBaseMilli: patch.toBaseMilli ?? current.toBaseMilli,
+        isActive: patch.isActive ?? current.isActive,
+        version: current.version + 1,
+      };
+      this.assertUnit(next);
+      if (next.toBaseMilli !== current.toBaseMilli && this.d.inventory.unitsOnDocuments().has(id)) {
+        throw new DomainError(
+          'UNIT_CONVERSION_LOCKED',
+          `${current.name} is on purchase orders or receipts; make a new unit for the new size`,
+        );
+      }
+      if (current.isActive && !next.isActive) {
+        const uses = this.d.inventory.unitUses(id);
+        if (uses.items > 0 || uses.openLines > 0) {
+          throw new DomainError(
+            'UNIT_IN_USE',
+            `${current.name} is still used by items or open purchases`,
+          );
+        }
+      }
+      this.d.inventory.updateUnit(next);
+      this.logUnit(scope, 'update', next, current, now);
+      return this.unitView(id);
+    });
+  }
+
+  private unitView(id: string): UnitView {
+    return this.units(true).find((u) => u.id === id)!;
+  }
+
+  private assertUnit(unit: UnitRecord): void {
+    const same = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase();
+    const taken = this.d.inventory
+      .units()
+      .some((u) => u.id !== unit.id && (same(u.code, unit.name) || same(u.name, unit.name)));
+    if (taken) throw new DomainError('UNIT_NAME_TAKEN', `there is already a unit “${unit.name}”`);
+    if (unit.baseCode === 'pc' && unit.toBaseMilli % 1000 !== 0)
+      throw new DomainError('VALIDATION_FAILED', 'a unit holds a whole number of pieces');
+  }
+
+  private logUnit(
+    scope: TransactionScope,
+    verb: 'create' | 'update',
+    record: UnitRecord,
+    before: UnitRecord | undefined,
+    at: Date,
+  ): void {
+    const { name, toBaseMilli, isActive } = record;
+    scope.recordEvents([
+      recordChanged(
+        verb === 'create' ? 'UnitCreated' : 'UnitChanged',
+        'Unit',
+        record.id,
+        record.version,
+        { name, baseCode: record.baseCode, toBaseMilli, isActive },
+        at,
+      ),
+    ]);
+    scope.audit({
+      action: `inventory.unit.${verb}`,
+      entityType: 'Unit',
+      entityId: record.id,
+      ...(before && { before }),
+      after: record,
+    });
   }
 
   // ---- items --------------------------------------------------------------------
@@ -554,6 +673,8 @@ export class InventoryService {
           `${unit.code} doesn’t measure ${item.baseUnit}; pick a unit of the same kind`,
         );
       }
+      if (item.isActive && !unit.isActive)
+        throw new DomainError('VALIDATION_FAILED', `the unit ${unit.name} is retired`);
     }
     if (levels.maxLevelMilli !== null && levels.maxLevelMilli <= levels.reorderLevelMilli) {
       throw new DomainError('VALIDATION_FAILED', 'the maximum must be above the reorder level');

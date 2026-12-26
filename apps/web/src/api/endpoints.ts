@@ -157,9 +157,12 @@ import {
   StockCountsResponseSchema,
   StockEntryResponseSchema,
   StockMovementsResponseSchema,
+  UnitSchema,
   UnitsResponseSchema,
   type MovementType,
   type SaveInventoryItemRequest,
+  type SaveUnitRequest,
+  type UpdateUnitRequest,
   type SaveRecipeRequest,
   type ApproveRequest,
   type CreateUserRequest,
@@ -1046,7 +1049,13 @@ export const api = {
       c.blob(`/reports/inventory-valuation.${format}`, { query: { from, to } }),
   },
   inventory: {
-    units: () => c.json('/units', UnitsResponseSchema),
+    units: (includeRetired = false) =>
+      c.json('/units', UnitsResponseSchema, {
+        query: { includeRetired: includeRetired ? 'true' : undefined },
+      }),
+    createUnit: (body: SaveUnitRequest) => c.json('/units', UnitSchema, { method: POST, body }),
+    updateUnit: (id: string, body: UpdateUnitRequest) =>
+      c.json(`/units/${id}`, UnitSchema, { method: PATCH, body }),
     items: (includeRetired = false) =>
       c.json('/inventory-items', InventoryItemsResponseSchema, {
         query: { includeRetired: includeRetired ? 'true' : undefined },

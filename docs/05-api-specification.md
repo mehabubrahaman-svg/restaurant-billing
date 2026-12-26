@@ -290,7 +290,9 @@ Quantities are integer milli-units of the item's base unit (g, ml or pc: 2.5 kg 
 
 | Method | Path | Perm | Notes |
 |---|---|---|---|
-| GET | `/units` | `inventory.view` or `menu.manage` (the recipe editor) | g, kg, ml, l, pc, dozen, tray with `baseCode` and `toBaseMilli` |
+| GET | `/units?includeRetired=` | `inventory.view` or `menu.manage` (the recipe editor) | g, kg, ml, l, pc, dozen, tray and the restaurant's own, with `baseCode` and `toBaseMilli` (a crate of 24 pieces = `24000`), `isCustom`, `isActive`, `conversionLocked` |
+| POST | `/units` | `inventory.manage_items` | `{name, baseCode, toBaseMilli}`. The name is unique whatever its case, built-in and retired units included (`409 UNIT_NAME_TAKEN`): letters of any script, digits, spaces and `( ) / & -`, at most 30. Pieces come whole |
+| PATCH | `/units/{id}` | `inventory.manage_items` | `{version, name?, toBaseMilli?, isActive?}`, custom units only. `toBaseMilli` is fixed once a purchase order or receipt was written in the unit (`409 UNIT_CONVERSION_LOCKED`). `isActive:false` retires it, refused while an active item is bought in it or an open purchase uses it (`409 UNIT_IN_USE`) |
 | GET | `/inventory-items?includeRetired=` | `inventory.view` or `menu.manage` | Each with stock `qtyMilli`, `avgCostPerBase`, `value`, `level` (OUT / LOW / OK / OVER against the reorder and maximum levels) |
 | GET/POST/PATCH | `/inventory-items`, `/inventory-items/{id}` | `inventory.manage_items` | `{sku, name, nameTranslations, category, baseUnit, purchaseUnitId, isPerishable, shelfLifeDays, reorderLevelMilli, maxLevelMilli}`. `409 SKU_TAKEN`; `422 UNIT_MISMATCH` (purchase unit of another kind); the base unit is fixed once stock has moved; `isActive:false` retires it, refused while a recipe or add-on uses it (`409 INGREDIENT_IN_USE`) |
 | GET | `/recipes?menuItemId=` | `inventory.view` or `menu.manage` | With cost per portion at today's average cost, the menu price and food-cost % (`foodCostBp`) |

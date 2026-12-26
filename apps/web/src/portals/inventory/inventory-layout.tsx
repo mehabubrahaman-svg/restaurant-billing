@@ -6,6 +6,7 @@ import {
   Coins,
   ListChecks,
   Package,
+  Ruler,
   Spinner,
 } from '@restroos/ui';
 import { Suspense } from 'react';
@@ -22,7 +23,7 @@ export const ADJUST_PERMISSION = 'inventory.adjust';
 export const MANAGE_PERMISSION = 'inventory.manage_items';
 export const CONSUMPTION_PERMISSION = 'reports.inventory';
 
-/** /inventory/*: items and levels, stock in and out, counts, alerts, consumption and stock value. */
+/** /inventory/*: items and levels, stock in and out, counts, alerts, consumption, stock value and units. */
 export function InventoryLayout() {
   const { t } = useTranslation();
   const format = useFormat();
@@ -60,6 +61,7 @@ export function InventoryLayout() {
           { to: '/inventory/valuation', label: t('inventory.tabs.valuation'), icon: Coins },
         ]
       : []),
+    { to: '/inventory/units', label: t('inventory.tabs.units'), icon: Ruler },
   ];
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4">

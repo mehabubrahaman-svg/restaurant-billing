@@ -28,15 +28,17 @@ export const RECIPE_FULL = '1e000000-0000-4000-8000-000000000002';
 export const RAITA = 'a1000000-0000-4000-8000-000000000001';
 
 /** As seeded by migration 0002. */
-export const UNITS: Unit[] = [
-  { id: 'unit-g', code: 'g', name: 'Gram', baseCode: 'g', toBaseMilli: 1000 },
-  { id: 'unit-kg', code: 'kg', name: 'Kilogram', baseCode: 'g', toBaseMilli: KG },
-  { id: 'unit-ml', code: 'ml', name: 'Millilitre', baseCode: 'ml', toBaseMilli: 1000 },
-  { id: 'unit-l', code: 'l', name: 'Litre', baseCode: 'ml', toBaseMilli: KG },
-  { id: 'unit-pc', code: 'pc', name: 'Piece', baseCode: 'pc', toBaseMilli: 1000 },
-  { id: 'unit-dozen', code: 'dozen', name: 'Dozen', baseCode: 'pc', toBaseMilli: 12_000 },
-  { id: 'unit-tray', code: 'tray', name: 'Tray (30)', baseCode: 'pc', toBaseMilli: 30_000 },
-];
+export const UNITS: Unit[] = (
+  [
+    { id: 'unit-g', code: 'g', name: 'Gram', baseCode: 'g', toBaseMilli: 1000 },
+    { id: 'unit-kg', code: 'kg', name: 'Kilogram', baseCode: 'g', toBaseMilli: KG },
+    { id: 'unit-ml', code: 'ml', name: 'Millilitre', baseCode: 'ml', toBaseMilli: 1000 },
+    { id: 'unit-l', code: 'l', name: 'Litre', baseCode: 'ml', toBaseMilli: KG },
+    { id: 'unit-pc', code: 'pc', name: 'Piece', baseCode: 'pc', toBaseMilli: 1000 },
+    { id: 'unit-dozen', code: 'dozen', name: 'Dozen', baseCode: 'pc', toBaseMilli: 12_000 },
+    { id: 'unit-tray', code: 'tray', name: 'Tray (30)', baseCode: 'pc', toBaseMilli: 30_000 },
+  ] satisfies Omit<Unit, 'isCustom' | 'isActive' | 'conversionLocked' | 'version'>[]
+).map((u) => ({ ...u, isCustom: false, isActive: true, conversionLocked: false, version: 1 }));
 
 /** An item with its value and level worked out the way the Hub does. */
 export function makeInventoryItem(overrides: Partial<InventoryItem> = {}): InventoryItem {

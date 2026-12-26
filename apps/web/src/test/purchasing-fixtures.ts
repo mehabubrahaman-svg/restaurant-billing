@@ -21,15 +21,17 @@ export const GRN_LINE_ID = '0f400000-0000-4000-8000-0000000000b1';
 export const PAYMENT_ID = '0f500000-0000-4000-8000-000000000001';
 
 /** The units seeded by migration 0002. */
-export const UNITS: Unit[] = [
-  { id: 'unit-g', code: 'g', name: 'Gram', baseCode: 'g', toBaseMilli: 1_000 },
-  { id: 'unit-kg', code: 'kg', name: 'Kilogram', baseCode: 'g', toBaseMilli: 1_000_000 },
-  { id: 'unit-ml', code: 'ml', name: 'Millilitre', baseCode: 'ml', toBaseMilli: 1_000 },
-  { id: 'unit-l', code: 'l', name: 'Litre', baseCode: 'ml', toBaseMilli: 1_000_000 },
-  { id: 'unit-pc', code: 'pc', name: 'Piece', baseCode: 'pc', toBaseMilli: 1_000 },
-  { id: 'unit-dozen', code: 'dozen', name: 'Dozen', baseCode: 'pc', toBaseMilli: 12_000 },
-  { id: 'unit-tray', code: 'tray', name: 'Tray (30)', baseCode: 'pc', toBaseMilli: 30_000 },
-];
+export const UNITS: Unit[] = (
+  [
+    { id: 'unit-g', code: 'g', name: 'Gram', baseCode: 'g', toBaseMilli: 1_000 },
+    { id: 'unit-kg', code: 'kg', name: 'Kilogram', baseCode: 'g', toBaseMilli: 1_000_000 },
+    { id: 'unit-ml', code: 'ml', name: 'Millilitre', baseCode: 'ml', toBaseMilli: 1_000 },
+    { id: 'unit-l', code: 'l', name: 'Litre', baseCode: 'ml', toBaseMilli: 1_000_000 },
+    { id: 'unit-pc', code: 'pc', name: 'Piece', baseCode: 'pc', toBaseMilli: 1_000 },
+    { id: 'unit-dozen', code: 'dozen', name: 'Dozen', baseCode: 'pc', toBaseMilli: 12_000 },
+    { id: 'unit-tray', code: 'tray', name: 'Tray (30)', baseCode: 'pc', toBaseMilli: 30_000 },
+  ] satisfies Omit<Unit, 'isCustom' | 'isActive' | 'conversionLocked' | 'version'>[]
+).map((u) => ({ ...u, isCustom: false, isActive: true, conversionLocked: false, version: 1 }));
 
 /** Fresh Farms: a West Bengal vendor (the branch's state) on 15 days' terms. */
 export function makeVendor(overrides: Partial<Vendor> = {}): Vendor {

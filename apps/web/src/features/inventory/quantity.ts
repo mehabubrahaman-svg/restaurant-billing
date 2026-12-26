@@ -88,25 +88,28 @@ export function baseUnitOf(base: BaseUnit): Unit {
     name: base,
     baseCode: base,
     toBaseMilli: MILLI_PER_BASE,
+    isCustom: false,
+    isActive: true,
+    conversionLocked: false,
+    version: 1,
   };
 }
+
+/** Everyone knows what a kilo is; a dozen, a tray or a crate says what it holds. */
+const PLAIN: ReadonlySet<string> = new Set(['g', 'kg', 'ml', 'l', 'pc']);
+export const holdsSomething = (unit: Pick<Unit, 'code'>): boolean => !PLAIN.has(unit.code);
 
 /** The Hub's units, plus each base unit it did not send (e.g. when the list failed to load). */
 export function knownUnits(units: readonly Unit[]): Unit[] {
   const bases: readonly BaseUnit[] = ['g', 'ml', 'pc'];
-  return [
-    ...units,
-    ...bases
-      .filter((b) => !units.some((u) => u.baseCode === b && u.toBaseMilli === MILLI_PER_BASE))
-      .map(baseUnitOf),
-  ];
+  return [...units, ...bases.filter((b) => !units.some((u) => u.code === b)).map(baseUnitOf)];
 }
 
 /** The units an item of this base can be counted in, smallest first (g, kg). */
 export function unitsFor(base: BaseUnit, units: readonly Unit[]): Unit[] {
   const same = units
     .filter((u) => u.baseCode === base)
-    .sort((a, b) => a.toBaseMilli - b.toBaseMilli);
+    .sort((a, b) => a.toBaseMilli - b.toBaseMilli || Number(a.isCustom) - Number(b.isCustom));
   return same.length > 0 ? same : [baseUnitOf(base)];
 }
 
@@ -118,7 +121,7 @@ export function preferredUnit(
   const choices = unitsFor(item.baseUnit, units);
   return (
     choices.find((u) => u.id === item.purchaseUnitId) ??
-    choices.find((u) => u.toBaseMilli === MILLI_PER_BASE) ??
+    choices.find((u) => u.code === item.baseUnit) ??
     choices[0]!
   );
 }

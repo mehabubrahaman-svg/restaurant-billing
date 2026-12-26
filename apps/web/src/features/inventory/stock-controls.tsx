@@ -1,8 +1,18 @@
 import type { InventoryItem, StockLevel, Unit } from '@restroos/contracts';
-import { Badge, Field, Input, Select, type BadgeProps, type FieldControlProps } from '@restroos/ui';
+import {
+  Badge,
+  cn,
+  Field,
+  Input,
+  Select,
+  TYPO,
+  type BadgeProps,
+  type FieldControlProps,
+} from '@restroos/ui';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { localizedName } from '../menu/localized-name';
+import { holdsSomething, parseQuantity } from './quantity';
 import { useStockFormat } from './use-stock-format';
 
 const LEVEL_LOOK: Record<StockLevel, NonNullable<BadgeProps['variant']>> = {
@@ -95,6 +105,32 @@ export interface QuantityDraft {
 }
 
 /**
+ * What a quantity typed in dozens, trays or a custom unit comes to: "= 60 pc".
+ * Before anything is typed, what one of the unit holds: "1 dozen = 12 pc".
+ */
+export function Converted({
+  text,
+  unit,
+  className,
+}: {
+  text: string;
+  unit: Unit | undefined;
+  className?: string;
+}) {
+  const { t } = useTranslation();
+  const format = useStockFormat();
+  if (unit === undefined || !holdsSomething(unit)) return null;
+  const milli = parseQuantity(text, unit.toBaseMilli);
+  return (
+    <span className={cn(TYPO.bodyMedium, 'text-muted-foreground tabular-nums', className)}>
+      {milli === null
+        ? format.conversionText(unit)
+        : t('inventory.unit.equals', { quantity: format.qty(milli, unit.baseCode) })}
+    </span>
+  );
+}
+
+/**
  * A quantity typed in a chosen unit (2.5 + kg). The text is kept as typed and
  * parsed with `parseQuantity`, so nothing is rounded through a float.
  */
@@ -128,34 +164,37 @@ export function QuantityField({
       {...(className === undefined ? {} : { className })}
     >
       {(p) => (
-        <div className="flex gap-2">
-          <Input
-            {...p}
-            inputMode="decimal"
-            autoComplete="off"
-            className="min-w-0 flex-1 tabular-nums"
-            value={value.text}
-            onChange={(e) => onChange({ ...value, text: e.target.value })}
-          />
-          {units.length > 1 ? (
-            <Select
-              aria-label={t('inventory.fields.unitOf', { field: label })}
-              className="w-28 shrink-0"
-              value={value.unitId}
-              onChange={(e) => onChange({ ...value, unitId: e.target.value })}
-            >
-              {units.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {format.unitLabel(u.code)}
-                </option>
-              ))}
-            </Select>
-          ) : (
-            <span className="flex min-h-touch shrink-0 items-center px-1 text-muted-foreground">
-              {format.unitLabel(units[0]?.code ?? '')}
-            </span>
-          )}
-        </div>
+        <>
+          <div className="flex gap-2">
+            <Input
+              {...p}
+              inputMode="decimal"
+              autoComplete="off"
+              className="min-w-0 flex-1 tabular-nums"
+              value={value.text}
+              onChange={(e) => onChange({ ...value, text: e.target.value })}
+            />
+            {units.length > 1 ? (
+              <Select
+                aria-label={t('inventory.fields.unitOf', { field: label })}
+                className="w-28 shrink-0"
+                value={value.unitId}
+                onChange={(e) => onChange({ ...value, unitId: e.target.value })}
+              >
+                {units.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {format.unitLabel(u.code)}
+                  </option>
+                ))}
+              </Select>
+            ) : (
+              <span className="flex min-h-touch shrink-0 items-center px-1 text-muted-foreground">
+                {format.unitLabel(units[0]?.code ?? '')}
+              </span>
+            )}
+          </div>
+          <Converted text={value.text} unit={units.find((u) => u.id === value.unitId)} />
+        </>
       )}
     </Field>
   );

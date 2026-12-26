@@ -95,6 +95,7 @@ export {
   RectangleHorizontal,
   RefreshCw,
   RotateCcw,
+  Ruler,
   Save,
   ScanBarcode,
   ScrollText,
