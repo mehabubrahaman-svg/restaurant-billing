@@ -59,6 +59,7 @@ nothing shows it.
   - the workbook is `packages/application/src/reporting/inventory-workbook.ts`;
   - routes are beside the consumption report in `inventory.ts`;
   - the web page is `apps/web/src/portals/inventory/valuation-page.tsx`, under Stock and under Reports.
+- **Custom units** (migration 0024): `InventoryService.createUnit` / `updateUnit`, routes `/units` in `inventory.ts`. Web: `features/inventory/unit-dialog.tsx`, opened from Stock → Units and from "Bought in" on a stock item. A unit that isn't g, kg, ml, l or pc says what it holds wherever a quantity is typed (`Converted` in `stock-controls.tsx`).
 - **Membership tiers:** `packages/domain/src/crm/membership.ts` (the rules),
   `packages/application/src/crm/membership.ts`. The member discount is added in
   `BillingService.memberDiscount`. Web: Admin → Membership, and the tier on
@@ -203,6 +204,9 @@ nothing shows it.
 
 ## Waiting on the owner (2026-10-28)
 
+- **Released 3.0.4** (2026-12-25, tag `hub-v3.0.4`), at the owner's request:
+  - The KDS has its own compact scale that follows the screen's width (docs/13 §4): 1 column on a phone, 2 on an upright tablet, 4 from about 830 px. The per-device text size still enlarges it.
+  - Custom stock units with their conversion (migration 0024): **Stock → Units**, or **Add a unit** beside Bought in. Quantities show what they come to in the base unit. A unit's conversion locks once a purchase order or a goods receipt is written in it.
 - **Released 3.0.3** (2026-12-25, tag `hub-v3.0.3`), at the owner's request:
   - A tax group switched off in Admin → Taxes is no longer charged (`BillingService.billInput` drops its components). A bill with no tax lines prints BILL. The QR menu drops its "tax is added" note when no tax is added (`addsTax`).
   - Admin, Manager, Cashier and Captain change or cancel an order without a manager's PIN until it is billed (migration 0023; the owner can take `orders.item_cancel` and `orders.cancel` from a role to bring the PIN back). Some of a sent or served item can be cancelled (`Order.cancelLine` with `part`). The billing counter has **Change items** (the order pad, with Back to billing) and **Cancel order**.
@@ -227,7 +231,7 @@ nothing shows it.
 - **Locale files:** add keys as text, never by a `JSON.parse`/`JSON.stringify` round trip. The round trip moves integer-like keys, such as the state codes ("19"), to the front of their object. Check for duplicate keys afterwards.
 - **Flaky tests:** under full-suite load, a few tests can time out: on the web, device pairing and the recipe section; on the server, the backup import (scrypt) and the first dish-photo test in `menu-images.test.ts` (it decodes a 1280 px PNG). Rerun the file on its own before treating it as a failure. `--continue` on `turbo run test` shows every package's result, not just up to the first failure.
 - **Relay tests:** both the relay's own tests and the Hub's `relay.test.ts` run a real relay and WebSocket on 127.0.0.1, on a random port.
-- **Migrations:** 0014 to 0019 were added in Phase 5, 0020 to 0023 after it. Every new business table has a no-delete trigger, as in 0004 (`bestsellers` is a configuration list, replaced whole, like `role_permissions`).
+- **Migrations:** 0014 to 0019 were added in Phase 5, 0020 to 0024 after it. Every new business table has a no-delete trigger, as in 0004 (`bestsellers` is a configuration list, replaced whole, like `role_permissions`).
 - **A new permission** needs a migration that inserts it and grants it to the existing roles that should have it (0022 does this for `feedback.manage`), the code in `packages/domain/src/identity/permissions.ts`, its name under `permissionNames` in each locale, and, for an Admin page, `ADMIN_PERMISSIONS` in `apps/web/src/app/portals.ts`.
 - **Rebuilding a table that others point at** (to change a CHECK): rebuild the child tables too, with their new copies pointing at the new parent, and drop the old children before the old parent. 0019 does this for `report_schedules` and `report_files`. Dropping a parent while children still point at it fails at commit, even with `defer_foreign_keys`, because SQLite counts those references when the old parent's rows go and doesn't recount them after the rename.
 
